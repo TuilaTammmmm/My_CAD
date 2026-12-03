@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Brush } from 'three-bvh-csg';
 import { CadEngine } from './cad-engine.js';
 import { GridOverlay } from './grid-overlay.js';
 import { CutterPreview } from './preview.js';
 import { InteractivePicker } from './picker.js';
-import { exportToOBJ } from './exporter.js';
+import { DXFExporter } from './dxf-exporter.js';
+import { exportAutoCAD3D } from './autocad-3d-exporter.js';
+import { openAutoCADExportModal } from './autocad-export-modal.js';
 import { ProjectionEngine } from './projection-engine.js';
 import { CAD2DEditor } from './cad2d-editor.js';
 import { InspectionTool } from './measure-tool.js';
@@ -554,96 +554,33 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Export OBJ
-document.getElementById('btn-export-obj').addEventListener('click', () => {
-  if (currentBrush) {
-    exportToOBJ(currentBrush, `technical_block_${W}x${H}x${D}.obj`);
-  }
+// Export AutoCAD 2D (3 hình chiếu vuông góc từ khối 3D)
+document.getElementById('btn-export-autocad-2d')?.addEventListener('click', () => {
+  if (!currentBrush) return;
+  const proj = projectionEngine.generateProjections(currentBrush, { w: W, h: H, d: D });
+  openAutoCADExportModal({
+    mode: '3d-to-2d',
+    onConfirm: (opts) => {
+      DXFExporter.downloadMultiViewDXF(proj, `autocad_2d_${W}x${H}x${D}.dxf`, opts);
+    }
+  });
 });
 
-// Import OBJ
-const btnImportObj = document.getElementById('btn-import-obj');
-const inputImportObj = document.getElementById('input-import-obj');
-
-if (btnImportObj && inputImportObj) {
-  btnImportObj.addEventListener('click', () => {
-    inputImportObj.click();
-  });
-
-  inputImportObj.addEventListener('change', (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target.result;
-        const loader = new OBJLoader();
-        const objGroup = loader.parse(text);
-
-        const geometries = [];
-        objGroup.traverse((child) => {
-          if (child.isMesh && child.geometry) {
-            const g = child.geometry.clone();
-            child.updateMatrixWorld();
-            g.applyMatrix4(child.matrixWorld);
-            geometries.push(g.index ? g.toNonIndexed() : g);
-          }
-        });
-
-        if (geometries.length === 0) {
-          alert('Không tìm thấy dữ liệu khối 3D (Mesh) trong file OBJ đã chọn!');
-          return;
-        }
-
-        let mergedGeom = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries);
-        mergedGeom.computeVertexNormals();
-        mergedGeom.computeBoundingBox();
-
-        // Đưa góc min về (0, 0, 0)
-        const bbox = mergedGeom.boundingBox;
-        mergedGeom.translate(-bbox.min.x, -bbox.min.y, -bbox.min.z);
-        mergedGeom.computeBoundingBox();
-
-        if (!mergedGeom.attributes.uv) {
-          const uvCount = mergedGeom.attributes.position.count * 2;
-          mergedGeom.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(uvCount), 2));
-        }
-
-        const rawW = mergedGeom.boundingBox.max.x - mergedGeom.boundingBox.min.x;
-        const rawH = mergedGeom.boundingBox.max.y - mergedGeom.boundingBox.min.y;
-        const rawD = mergedGeom.boundingBox.max.z - mergedGeom.boundingBox.min.z;
-
-        W = Math.max(1, Math.round(rawW));
-        H = Math.max(1, Math.round(rawH));
-        D = Math.max(1, Math.round(rawD));
-
-        const dimW = document.getElementById('dim-w');
-        const dimH = document.getElementById('dim-h');
-        const dimD = document.getElementById('dim-d');
-        if (dimW) dimW.value = W;
-        if (dimH) dimH.value = H;
-        if (dimD) dimD.value = D;
-
-        const importedBrush = new Brush(mergedGeom, cad.material);
-        importedBrush.updateMatrixWorld();
-
-        clearHistory();
-
-        setModel(importedBrush, true);
-        gridOverlay.update(W, H, D);
-        gridOverlay.setVisible(picker ? picker.mode !== 'view' : false);
-        centerCamera();
-
-        e.target.value = '';
-      } catch (err) {
-        console.error('Lỗi khi nạp OBJ:', err);
-        alert('Có lỗi xảy ra khi nạp file OBJ: ' + err.message);
-      }
-    };
-    reader.readAsText(file);
-  });
-}
+// Export AutoCAD 3D (.STEP 3DSOLID ưu tiên giữ hình tròn thật, fallback .DXF 3DFACE)
+document.getElementById('btn-export-autocad-3d')?.addEventListener('click', async () => {
+  if (!currentBrush) return;
+  try {
+    const res = await exportAutoCAD3D(currentBrush, `autocad_3d_${W}x${H}x${D}`);
+    if (res.fallback) {
+      alert(`Đã xuất ${res.filename} dạng lưới 3DFACE (do khối hiện tại không có dữ liệu B-Rep/OpenCascade). Mở trực tiếp trong AutoCAD bằng lệnh OPEN.`);
+    } else {
+      alert(`Đã xuất ${res.filename} chuẩn STEP (tỉ lệ 1 ô = 10mm, giữ nguyên hình tròn thật). Trong AutoCAD, dùng lệnh IMPORT để nhập thành khối 3DSOLID chỉnh sửa được.`);
+    }
+  } catch (err) {
+    console.error('Lỗi xuất AutoCAD 3D:', err);
+    alert('Không thể xuất file AutoCAD 3D: ' + err.message);
+  }
+});
 
 // Technical Views
 document.getElementById('view-iso').addEventListener('click', setCameraIsometric);
@@ -996,9 +933,16 @@ document.getElementById('btn-2d-export-png')?.addEventListener('click', () => {
   cad2dEditor.exportPNG();
 });
 
-// Nút xuất file AutoCAD (.DXF)
+// Nút xuất file AutoCAD (.DXF) — hỏi chọn thành phần đang có trên mặt phẳng 2D
 document.getElementById('btn-2d-export-dxf')?.addEventListener('click', () => {
-  cad2dEditor.exportDXF();
+  const summary = cad2dEditor.getExportSummary();
+  openAutoCADExportModal({
+    mode: '2d',
+    summary,
+    onConfirm: (opts) => {
+      cad2dEditor.exportDXF(opts);
+    }
+  });
 });
 
 // --- KHỞI CHẠY LẦN ĐẦU ---

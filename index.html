@@ -188,11 +188,11 @@
 
         <!-- TAB ĐÓNG MỞ: KHỐI PHÔI & NHẬP / XUẤT 3D -->
         <div class="sidebar-accordion" id="acc-3d-file">
-          <button class="accordion-toggle" type="button" title="Mở / Đóng Khối phôi và Nhập/Xuất" aria-expanded="false" aria-controls="acc-3d-file-body">
+          <button class="accordion-toggle" type="button" title="Mở / Đóng Khối phôi và Xuất AutoCAD" aria-expanded="false" aria-controls="acc-3d-file-body">
             <span class="tool-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             </span>
-            <span class="accordion-label">Khối &amp; Nhập / Xuất</span>
+            <span class="accordion-label">Khối &amp; AutoCAD</span>
             <span class="accordion-chevron" aria-hidden="true">
               <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
             </span>
@@ -220,16 +220,15 @@
             </button>
 
             <div class="sidebar-grid-2">
-              <button class="tool-btn-compact" id="btn-import-obj" type="button" title="Nhập mô hình 3D (.OBJ)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <span>Nhập OBJ</span>
-              </button>
-              <button class="tool-btn-compact" id="btn-export-obj" type="button" title="Xuất mô hình 3D (.OBJ)">
+              <button class="tool-btn-compact" id="btn-export-autocad-2d" type="button" title="Xuất 3 hình chiếu 2D sang AutoCAD (.DXF)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>Xuất OBJ</span>
+                <span>AutoCAD 2D</span>
+              </button>
+              <button class="tool-btn-compact" id="btn-export-autocad-3d" type="button" title="Xuất khối 3D chỉnh sửa được cho AutoCAD (.STEP / .DXF)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>AutoCAD 3D</span>
               </button>
             </div>
-            <input type="file" id="input-import-obj" accept=".obj" style="display: none;" aria-label="Chọn file 3D OBJ để nạp vào CAD">
           </div>
         </div>
 

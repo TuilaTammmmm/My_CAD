@@ -2728,3 +2728,104 @@ kbd {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ===================================================
+   AUTOCAD EXPORT CHECKLIST MODAL
+   =================================================== */
+.autocad-export-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px));
+  background: var(--p-surface, #17191e);
+  border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.16));
+  border-radius: var(--r-lg, 14px);
+  padding: 20px;
+  z-index: 2500;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--p-text, #f1f5f9);
+}
+
+.autocad-export-header h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.autocad-export-header p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--p-muted, #94a3b8);
+}
+
+.autocad-export-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.autocad-export-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 13.5px;
+  user-select: none;
+}
+
+.autocad-export-item:hover:not(.is-disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.autocad-export-item.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.autocad-export-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--p-accent, #3b82f6);
+}
+
+.autocad-export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.autocad-btn-cancel,
+.autocad-btn-confirm {
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.autocad-btn-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--p-text, #f1f5f9);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.autocad-btn-confirm {
+  background: var(--p-accent, #3b82f6);
+  color: #ffffff;
+}
+
+.autocad-btn-confirm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

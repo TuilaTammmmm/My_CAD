@@ -3433,12 +3433,36 @@ export class CAD2DEditor {
     }
   }
 
+  // Thống kê các thành phần đang có trên mặt phẳng 2D để hỏi trước khi xuất AutoCAD
+  getExportSummary() {
+    let visibleCount = 0;
+    let hiddenCount = 0;
+    let circleArcCount = 0;
+    let dimCount = 0;
+
+    for (const elem of this.elements) {
+      if (elem.type === 'line') {
+        if (elem.style === 'hidden') hiddenCount++;
+        else visibleCount++;
+      } else if (elem.type === 'circle' || elem.type === 'arc') {
+        circleArcCount++;
+        if (elem.style === 'hidden') hiddenCount++;
+        else visibleCount++;
+      } else if (elem.type === 'dim' || elem.type === 'dim-radial' || elem.type === 'dim-angle' || elem.type === 'label') {
+        dimCount++;
+      }
+    }
+
+    return { visibleCount, hiddenCount, circleArcCount, dimCount };
+  }
+
   // Xuất bản vẽ X-Y sang file AutoCAD (.DXF)
-  exportDXF() {
+  exportDXF(options = {}) {
     const visibleLines = [];
     const hiddenLines = [];
     const circles = [];
     const arcs = [];
+    const dims = [];
 
     for (const elem of this.elements) {
       if (elem.type === 'line') {
@@ -3455,9 +3479,27 @@ export class CAD2DEditor {
         const py = elem.cy + elem.r * sinA;
         const lx = px + 0.8 * cosA;
         const ly = py + 0.8 * sinA;
-        visibleLines.push({ p1: { u: elem.cx, v: elem.cy }, p2: { u: lx, v: ly } });
+        dims.push({
+          p1: { u: elem.cx, v: elem.cy },
+          p2: { u: lx, v: ly },
+          label: `R${(elem.r * 10).toFixed(1)}`
+        });
       } else if (elem.type === 'dim') {
-        visibleLines.push({ p1: elem.p1, p2: elem.p2 });
+        dims.push({
+          p1: elem.p1,
+          p2: elem.p2,
+          label: typeof elem.dist === 'number' ? `${(elem.dist * 10).toFixed(1)}` : ''
+        });
+      } else if (elem.type === 'dim-angle' && elem.label) {
+        dims.push({
+          textPos: elem.vertex || elem.p1,
+          label: elem.label
+        });
+      } else if (elem.type === 'label' && elem.text) {
+        dims.push({
+          textPos: { u: elem.u ?? 0, v: elem.v ?? 0 },
+          label: elem.text
+        });
       }
     }
 
@@ -3466,9 +3508,10 @@ export class CAD2DEditor {
       hiddenLines,
       circles,
       arcs,
+      dims,
       planeName: 'MAT_DUNG_XY',
       bounds: this.bounds
-    }, `ban_ve_2d_XY_${this.bounds.w}x${this.bounds.h}.dxf`);
+    }, `ban_ve_2d_XY_${this.bounds.w}x${this.bounds.h}.dxf`, options);
   }
 
   // Xuất bản vẽ X-Y sang file ảnh kỹ thuật cao (.PNG) chuẩn A4

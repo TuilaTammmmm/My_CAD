@@ -66,10 +66,11 @@ export class DXFExporter {
       );
     };
 
-    const add3DFace = (layer, p1, p2, p3, invisibleFlags = 8) => {
+    const add3DFace = (layer, p1, p2, p3, invisibleFlags = 8, color = null) => {
       out.push(
         '0', '3DFACE',
         '8', layer,
+        ...(color !== null ? ['62', String(color)] : []),
         '10', p1[0].toFixed(3), '20', p1[1].toFixed(3), '30', p1[2].toFixed(3),
         '11', p2[0].toFixed(3), '21', p2[1].toFixed(3), '31', p2[2].toFixed(3),
         '12', p3[0].toFixed(3), '22', p3[1].toFixed(3), '32', p3[2].toFixed(3),
@@ -458,13 +459,20 @@ export class DXFExporter {
         return dot > 0.999;
       };
 
+      const colorByNormal = ([nx, ny, nz]) => {
+        if (Math.abs(nz) > 0.85) return 254; // Mặt trên / đáy: sáng nhất
+        if (Math.abs(ny) > 0.85) return 252; // Mặt trước / sau: xám vừa
+        if (Math.abs(nx) > 0.85) return 251; // Mặt trái / phải: xám đậm hơn
+        return 253;                          // Mặt vát / mặt cong: xám bạc
+      };
+
       for (let t = 0; t < triangles.length; t++) {
         const [p1, p2, p3] = triangles[t];
         let flags = 8; // Cạnh thứ 4 (p3 -> p3) luôn ẩn
         if (isCoplanarInternal(edgeKey(p1, p2), t)) flags |= 1;
         if (isCoplanarInternal(edgeKey(p2, p3), t)) flags |= 2;
         if (isCoplanarInternal(edgeKey(p3, p1), t)) flags |= 4;
-        add3DFace('KHOI_3D', p1, p2, p3, flags);
+        add3DFace('KHOI_3D', p1, p2, p3, flags, colorByNormal(normals[t]));
       }
     }
 

@@ -564,6 +564,7 @@ export class InspectionTool {
     const p1Screen = new THREE.Vector3();
     const p2Screen = new THREE.Vector3();
     const occRay = new THREE.Raycaster();
+    const screenPanels = this.callbacks.getScreenPanels ? this.callbacks.getScreenPanels() : [];
 
     for (const edge of this.edgesList) {
       p1Screen.copy(edge.p1).project(this.camera);

@@ -387,7 +387,7 @@ export class DXFExporter {
   static build3DFaceDXFString(geometry, scale = 1) {
     const out = this._createHeaderAndTables([
       ['0', 7, 'CONTINUOUS'],
-      ['KHOI_3D', 9, 'CONTINUOUS']
+      ['KHOI_3D', 254, 'CONTINUOUS']
     ]);
 
     out.push('0', 'SECTION', '2', 'ENTITIES');

@@ -81,7 +81,7 @@ test('build3DFaceDXFString emits 3DFACE entities for indexed and non-indexed geo
   const dxf1 = DXFExporter.build3DFaceDXFString(nonIndexed, 1);
   assert.match(dxf1, /3DFACE/);
   assert.match(dxf1, /10\.000/);
-  assert.match(dxf1, /KHOI_3D\r\n70\r\n0\r\n62\r\n9\r\n/);
+  assert.match(dxf1, /KHOI_3D\r\n70\r\n0\r\n62\r\n254\r\n/);
 
   const indexed = {
     index: { count: 3, getX: (i) => i },

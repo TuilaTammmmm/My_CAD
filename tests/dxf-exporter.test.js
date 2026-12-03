@@ -89,3 +89,53 @@ test('build3DFaceDXFString emits 3DFACE entities for indexed and non-indexed geo
   const dxf2 = DXFExporter.build3DFaceDXFString(indexed, 10);
   assert.match(dxf2, /3DFACE/);
 });
+
+test('buildMultiViewDXFString auto-expands frame around large 46x36x86 models', () => {
+  const views = {
+    front: { visible: [{ p1: { u: 0, v: 0 }, p2: { u: 46, v: 36 } }], hidden: [] },
+    top: { visible: [{ p1: { u: 0, v: 0 }, p2: { u: 46, v: 86 } }], hidden: [] },
+    side: { visible: [{ p1: { u: 0, v: 0 }, p2: { u: 86, v: 36 } }], hidden: [] },
+    bounds: { w: 46, h: 36, d: 86 }
+  };
+
+  const dxf = DXFExporter.buildMultiViewDXFString(views, {
+    includeFront: true,
+    includeTop: true,
+    includeSide: true,
+    includeVisible: true,
+    includeHidden: true,
+    includeTitleBlock: true
+  });
+
+  // Total width ~ (46 + 86)*10 + 30 = 1350mm; frame must exceed 1350mm (not stuck at 297mm)
+  const xs = [...dxf.matchAll(/\r\n10\r\n(-?\d+\.\d+)\r\n/g)].map((m) => Number(m[1]));
+  const x1s = [...dxf.matchAll(/\r\n11\r\n(-?\d+\.\d+)\r\n/g)].map((m) => Number(m[1]));
+  const maxX = Math.max(...xs, ...x1s);
+  assert.ok(maxX > 1350, `Expected frame maxX > 1350, got ${maxX}`);
+});
+
+test('build3DFaceDXFString converts Y-up to Z-up and hides coplanar diagonal edge', () => {
+  // Coplanar quad in XZ plane (Three.js Y=0, Z=0..2, X=0..1) -> AutoCAD Z=0, Y=0..-20, X=0..10
+  const coords = [
+    [0, 0, 0], [1, 0, 0], [1, 0, 2],
+    [0, 0, 0], [1, 0, 2], [0, 0, 2]
+  ];
+  const quad = {
+    index: null,
+    attributes: {
+      position: {
+        count: 6,
+        getX: (i) => coords[i][0],
+        getY: (i) => coords[i][1],
+        getZ: (i) => coords[i][2]
+      }
+    }
+  };
+
+  const dxf = DXFExporter.build3DFaceDXFString(quad, 10);
+  // Z=2 in Three.js becomes Y=-20.000 in AutoCAD
+  assert.match(dxf, /-20\.000/);
+  // Shared diagonal edge (0,0,0)-(1,0,2) must set invisible flag bit (70 != 8)
+  const flags = [...dxf.matchAll(/\r\n70\r\n(\d+)\r\n/g)].map((m) => Number(m[1]));
+  assert.ok(flags.some((f) => f > 8), `Expected hidden coplanar edge flag > 8, got ${flags}`);
+});

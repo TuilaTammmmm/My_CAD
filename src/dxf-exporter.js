@@ -66,40 +66,65 @@ export class DXFExporter {
       );
     };
 
-    const add3DFace = (layer, p1, p2, p3) => {
+    const add3DFace = (layer, p1, p2, p3, invisibleFlags = 8) => {
       out.push(
         '0', '3DFACE',
         '8', layer,
         '10', p1[0].toFixed(3), '20', p1[1].toFixed(3), '30', p1[2].toFixed(3),
         '11', p2[0].toFixed(3), '21', p2[1].toFixed(3), '31', p2[2].toFixed(3),
         '12', p3[0].toFixed(3), '22', p3[1].toFixed(3), '32', p3[2].toFixed(3),
-        '13', p3[0].toFixed(3), '23', p3[1].toFixed(3), '33', p3[2].toFixed(3)
+        '13', p3[0].toFixed(3), '23', p3[1].toFixed(3), '33', p3[2].toFixed(3),
+        '70', String(invisibleFlags)
       );
     };
 
     return { addLine, addCircle, addArc, addText, add3DFace };
   }
 
-  static _addA4TitleBlock({ addLine, addText }, subtitle) {
-    const paperW = 297, paperH = 210;
-    addLine('KHUNG_TEN', 0, 0, paperW, 0);
-    addLine('KHUNG_TEN', paperW, 0, paperW, paperH);
-    addLine('KHUNG_TEN', paperW, paperH, 0, paperH);
-    addLine('KHUNG_TEN', 0, paperH, 0, 0);
+  static _addDynamicTitleBlock({ addLine, addText }, contentBox, subtitle) {
+    const padL = 25;
+    const padR = 20;
+    const padT = 20;
+    const padB = 45;
 
-    const marginL = 20, marginR = 292, marginB = 5, marginT = 205;
-    addLine('KHUNG_TEN', marginL, marginB, marginR, marginB);
-    addLine('KHUNG_TEN', marginR, marginB, marginR, marginT);
-    addLine('KHUNG_TEN', marginR, marginT, marginL, marginT);
-    addLine('KHUNG_TEN', marginL, marginT, marginL, marginB);
+    const rawW = (contentBox.maxX - contentBox.minX) + padL + padR;
+    const rawH = (contentBox.maxY - contentBox.minY) + padT + padB;
+    const paperW = Math.max(297, rawW);
+    const paperH = Math.max(210, rawH);
 
-    const tbW = 140, tbH = 30;
-    const tbX = marginR - tbW, tbY = marginB;
+    const frameX0 = contentBox.minX - padL;
+    const frameY0 = contentBox.minY - padB;
+    const frameX1 = frameX0 + paperW;
+    const frameY1 = frameY0 + paperH;
+
+    // Khung ngoài
+    addLine('KHUNG_TEN', frameX0, frameY0, frameX1, frameY0);
+    addLine('KHUNG_TEN', frameX1, frameY0, frameX1, frameY1);
+    addLine('KHUNG_TEN', frameX1, frameY1, frameX0, frameY1);
+    addLine('KHUNG_TEN', frameX0, frameY1, frameX0, frameY0);
+
+    // Khung trong
+    const insetL = 10, inset = 5;
+    const inX0 = frameX0 + insetL;
+    const inY0 = frameY0 + inset;
+    const inX1 = frameX1 - inset;
+    const inY1 = frameY1 - inset;
+    addLine('KHUNG_TEN', inX0, inY0, inX1, inY0);
+    addLine('KHUNG_TEN', inX1, inY0, inX1, inY1);
+    addLine('KHUNG_TEN', inX1, inY1, inX0, inY1);
+    addLine('KHUNG_TEN', inX0, inY1, inX0, inY0);
+
+    // Khung tên góc dưới bên phải (scale nhẹ theo khổ giấy để dễ đọc)
+    const uiScale = Math.max(1, Math.min(3, paperW / 297));
+    const tbW = 140 * uiScale;
+    const tbH = 28 * uiScale;
+    const tbX = inX1 - tbW;
+    const tbY = inY0;
     addLine('KHUNG_TEN', tbX, tbY, tbX, tbY + tbH);
-    addLine('KHUNG_TEN', tbX, tbY + tbH, marginR, tbY + tbH);
-    addLine('KHUNG_TEN', tbX, tbY + 15, marginR, tbY + 15);
-    addText('KHUNG_TEN', '3D BLOCK CAD - BAN VE 2D MAT PHANG', tbX + 5, tbY + 18, 4.0);
-    addText('KHUNG_TEN', subtitle, tbX + 5, tbY + 5, 3.0);
+    addLine('KHUNG_TEN', tbX, tbY + tbH, inX1, tbY + tbH);
+    addLine('KHUNG_TEN', tbX, tbY + tbH * 0.5, inX1, tbY + tbH * 0.5);
+    addText('KHUNG_TEN', '3D BLOCK CAD - AUTOCAD EXPORT', tbX + 4 * uiScale, tbY + tbH * 0.62, 3.8 * uiScale);
+    addText('KHUNG_TEN', subtitle, tbX + 4 * uiScale, tbY + tbH * 0.16, 2.8 * uiScale);
   }
 
   static _triggerDownload(dxfString, filename) {
@@ -152,19 +177,29 @@ export class DXFExporter {
     const writers = this._createEntityWriters(out);
     const { addLine, addCircle, addArc, addText } = writers;
 
-    if (includeTitleBlock) {
-      addText('KHUNG_TEN', `BAN VE 2D: ${planeName.toUpperCase()}`, originX, originY + (h + 1) * scale + 6, 4.5);
-    }
+    const contentBox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    const expandBox = (x, y) => {
+      if (x < contentBox.minX) contentBox.minX = x;
+      if (y < contentBox.minY) contentBox.minY = y;
+      if (x > contentBox.maxX) contentBox.maxX = x;
+      if (y > contentBox.maxY) contentBox.maxY = y;
+    };
 
     if (includeVisible) {
       for (const line of visibleLines) {
-        addLine('NET_THAY', originX + line.p1.u * scale, originY + line.p1.v * scale, originX + line.p2.u * scale, originY + line.p2.v * scale);
+        const x1 = originX + line.p1.u * scale, y1 = originY + line.p1.v * scale;
+        const x2 = originX + line.p2.u * scale, y2 = originY + line.p2.v * scale;
+        addLine('NET_THAY', x1, y1, x2, y2);
+        expandBox(x1, y1); expandBox(x2, y2);
       }
     }
 
     if (includeHidden) {
       for (const line of hiddenLines) {
-        addLine('NET_KHUAT', originX + line.p1.u * scale, originY + line.p1.v * scale, originX + line.p2.u * scale, originY + line.p2.v * scale);
+        const x1 = originX + line.p1.u * scale, y1 = originY + line.p1.v * scale;
+        const x2 = originX + line.p2.u * scale, y2 = originY + line.p2.v * scale;
+        addLine('NET_KHUAT', x1, y1, x2, y2);
+        expandBox(x1, y1); expandBox(x2, y2);
       }
     }
 
@@ -173,7 +208,9 @@ export class DXFExporter {
         const isHidden = c.style === 'hidden';
         if (isHidden && !includeHidden) continue;
         if (!isHidden && !includeVisible) continue;
-        addCircle(isHidden ? 'NET_KHUAT' : 'NET_THAY', originX + c.cx * scale, originY + c.cy * scale, c.r * scale);
+        const cx = originX + c.cx * scale, cy = originY + c.cy * scale, r = c.r * scale;
+        addCircle(isHidden ? 'NET_KHUAT' : 'NET_THAY', cx, cy, r);
+        expandBox(cx - r, cy - r); expandBox(cx + r, cy + r);
       }
 
       for (const a of arcs) {
@@ -184,25 +221,41 @@ export class DXFExporter {
         if (deg1 < 0) deg1 += 360;
         let deg2 = (a.endAngle * 180 / Math.PI) % 360;
         if (deg2 < 0) deg2 += 360;
-        addArc(isHidden ? 'NET_KHUAT' : 'NET_THAY', originX + a.cx * scale, originY + a.cy * scale, a.r * scale, deg1, deg2);
+        const cx = originX + a.cx * scale, cy = originY + a.cy * scale, r = a.r * scale;
+        addArc(isHidden ? 'NET_KHUAT' : 'NET_THAY', cx, cy, r, deg1, deg2);
+        expandBox(cx - r, cy - r); expandBox(cx + r, cy + r);
       }
     }
 
     if (includeDims) {
       for (const d of dims) {
         if (d.p1 && d.p2) {
-          addLine('KICH_THUOC', originX + d.p1.u * scale, originY + d.p1.v * scale, originX + d.p2.u * scale, originY + d.p2.v * scale);
+          const x1 = originX + d.p1.u * scale, y1 = originY + d.p1.v * scale;
+          const x2 = originX + d.p2.u * scale, y2 = originY + d.p2.v * scale;
+          addLine('KICH_THUOC', x1, y1, x2, y2);
+          expandBox(x1, y1); expandBox(x2, y2);
         }
         if (d.label) {
           const tx = d.textPos ? d.textPos.u : (d.p1 && d.p2 ? (d.p1.u + d.p2.u) / 2 : 0);
           const ty = d.textPos ? d.textPos.v : (d.p1 && d.p2 ? (d.p1.v + d.p2.v) / 2 : 0);
-          addText('KICH_THUOC', d.label, originX + tx * scale, originY + ty * scale + 2, 3.0);
+          const lx = originX + tx * scale, ly = originY + ty * scale + 2;
+          addText('KICH_THUOC', d.label, lx, ly, 3.0);
+          expandBox(lx, ly);
         }
       }
     }
 
+    if (!Number.isFinite(contentBox.minX)) {
+      contentBox.minX = originX;
+      contentBox.minY = originY;
+      contentBox.maxX = originX + (bounds.w || 6) * scale;
+      contentBox.maxY = originY + (h || 4) * scale;
+    }
+
     if (includeTitleBlock) {
-      this._addA4TitleBlock(writers, `MAT VE: ${planeName.toUpperCase()} | TY LE 1:1`);
+      addText('KHUNG_TEN', `BAN VE 2D: ${planeName.toUpperCase()}`, contentBox.minX, contentBox.maxY + 8, 4.5);
+      contentBox.maxY += 14;
+      this._addDynamicTitleBlock(writers, contentBox, `MAT VE: ${planeName.toUpperCase()} | TY LE 1:1`);
     }
 
     out.push('0', 'ENDSEC', '0', 'EOF');
@@ -211,6 +264,7 @@ export class DXFExporter {
 
   /**
    * Tạo nội dung DXF cho bộ 3 hình chiếu vuông góc từ mô hình 3D (1 ô = 10mm).
+   * Tự động co giãn khung tên bao trọn bản vẽ để không bị tràn khung.
    */
   static buildMultiViewDXFString(views, options = {}) {
     const {
@@ -229,14 +283,38 @@ export class DXFExporter {
     } = options;
 
     const scale = 10;
-    const gap = 25;
-    const wMm = (bounds.w || 6) * scale;
-    const hMm = (bounds.h || 4) * scale;
-    const dMm = (bounds.d || 4) * scale;
+    const gap = 30;
 
-    const frontOrigin = { x: 40, y: 40 + dMm + gap };
-    const topOrigin = { x: 40, y: 40 };
-    const sideOrigin = { x: 40 + wMm + gap, y: frontOrigin.y };
+    const getViewExtents = (viewData, fallbackW, fallbackH) => {
+      let minU = Infinity, minV = Infinity, maxU = -Infinity, maxV = -Infinity;
+      const lines = [...(viewData?.visible || []), ...(viewData?.hidden || [])];
+      for (const l of lines) {
+        if (!l?.p1 || !l?.p2) continue;
+        minU = Math.min(minU, l.p1.u, l.p2.u);
+        maxU = Math.max(maxU, l.p1.u, l.p2.u);
+        minV = Math.min(minV, l.p1.v, l.p2.v);
+        maxV = Math.max(maxV, l.p1.v, l.p2.v);
+      }
+      if (!Number.isFinite(minU)) {
+        return { minU: 0, minV: 0, maxU: fallbackW, maxV: fallbackH };
+      }
+      return { minU, minV, maxU, maxV };
+    };
+
+    const frontExt = getViewExtents(front, bounds.w || 6, bounds.h || 4);
+    const topExt = getViewExtents(top, bounds.w || 6, bounds.d || 4);
+    const sideExt = getViewExtents(side, bounds.d || 4, bounds.h || 4);
+
+    const frontW = (frontExt.maxU - frontExt.minU) * scale;
+    const frontH = (frontExt.maxV - frontExt.minV) * scale;
+    const topH = (topExt.maxV - topExt.minV) * scale;
+    const sideH = (sideExt.maxV - sideExt.minV) * scale;
+
+    const topOrigin = { x: 40 - topExt.minU * scale, y: 40 - topExt.minV * scale };
+    const frontBaseY = includeTop ? (40 + topH + gap) : 40;
+    const frontOrigin = { x: 40 - frontExt.minU * scale, y: frontBaseY - frontExt.minV * scale };
+    const sideBaseX = includeFront ? (40 + frontW + gap) : 40;
+    const sideOrigin = { x: sideBaseX - sideExt.minU * scale, y: frontBaseY - sideExt.minV * scale };
 
     const out = this._createHeaderAndTables([
       ['0', 7, 'CONTINUOUS'],
@@ -249,29 +327,53 @@ export class DXFExporter {
     const writers = this._createEntityWriters(out);
     const { addLine, addText } = writers;
 
-    const emitView = (viewData, origin, label, labelYOffset) => {
+    const contentBox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    const expandBox = (x, y) => {
+      if (x < contentBox.minX) contentBox.minX = x;
+      if (y < contentBox.minY) contentBox.minY = y;
+      if (x > contentBox.maxX) contentBox.maxX = x;
+      if (y > contentBox.maxY) contentBox.maxY = y;
+    };
+
+    const emitView = (viewData, origin, ext, label) => {
       if (!viewData) return;
       if (includeTitleBlock) {
-        addText('KHUNG_TEN', label, origin.x, origin.y + labelYOffset + 4, 4.0);
+        const lx = origin.x + ext.minU * scale;
+        const ly = origin.y + ext.maxV * scale + 5;
+        addText('KHUNG_TEN', label, lx, ly, 4.0);
+        expandBox(lx, ly + 5);
       }
       if (includeVisible) {
         for (const line of viewData.visible || []) {
-          addLine('NET_THAY', origin.x + line.p1.u * scale, origin.y + line.p1.v * scale, origin.x + line.p2.u * scale, origin.y + line.p2.v * scale);
+          const x1 = origin.x + line.p1.u * scale, y1 = origin.y + line.p1.v * scale;
+          const x2 = origin.x + line.p2.u * scale, y2 = origin.y + line.p2.v * scale;
+          addLine('NET_THAY', x1, y1, x2, y2);
+          expandBox(x1, y1); expandBox(x2, y2);
         }
       }
       if (includeHidden) {
         for (const line of viewData.hidden || []) {
-          addLine('NET_KHUAT', origin.x + line.p1.u * scale, origin.y + line.p1.v * scale, origin.x + line.p2.u * scale, origin.y + line.p2.v * scale);
+          const x1 = origin.x + line.p1.u * scale, y1 = origin.y + line.p1.v * scale;
+          const x2 = origin.x + line.p2.u * scale, y2 = origin.y + line.p2.v * scale;
+          addLine('NET_KHUAT', x1, y1, x2, y2);
+          expandBox(x1, y1); expandBox(x2, y2);
         }
       }
     };
 
-    if (includeFront) emitView(front, frontOrigin, 'HINH CHIEU DUNG', hMm);
-    if (includeTop) emitView(top, topOrigin, 'HINH CHIEU BANG', dMm);
-    if (includeSide) emitView(side, sideOrigin, 'HINH CHIEU CANH', hMm);
+    if (includeFront) emitView(front, frontOrigin, frontExt, 'HINH CHIEU DUNG');
+    if (includeTop) emitView(top, topOrigin, topExt, 'HINH CHIEU BANG');
+    if (includeSide) emitView(side, sideOrigin, sideExt, 'HINH CHIEU CANH');
+
+    if (!Number.isFinite(contentBox.minX)) {
+      contentBox.minX = 40;
+      contentBox.minY = 40;
+      contentBox.maxX = 40 + frontW;
+      contentBox.maxY = 40 + Math.max(frontH, sideH);
+    }
 
     if (includeTitleBlock) {
-      this._addA4TitleBlock(writers, '3 HINH CHIEU VUONG GOC | TY LE 1:1');
+      this._addDynamicTitleBlock(writers, contentBox, '3 HINH CHIEU VUONG GOC | TY LE 1:1 (MM)');
     }
 
     out.push('0', 'ENDSEC', '0', 'EOF');
@@ -280,6 +382,7 @@ export class DXFExporter {
 
   /**
    * Tạo nội dung DXF 3D (3DFACE) từ Three.js BufferGeometry (1 ô = 10mm).
+   * Tự động đổi hệ tọa độ Three.js (Y-up) sang AutoCAD (Z-up) và ẩn các cạnh chéo đồng phẳng.
    */
   static build3DFaceDXFString(geometry, scale = 10) {
     const out = this._createHeaderAndTables([
@@ -295,18 +398,73 @@ export class DXFExporter {
       const idx = geometry.index;
       const getVert = (index) => [
         pos.getX(index) * scale,
-        pos.getY(index) * scale,
-        pos.getZ(index) * scale
+        -pos.getZ(index) * scale,
+        pos.getY(index) * scale
       ];
 
+      const triangles = [];
       if (idx) {
         for (let i = 0; i + 2 < idx.count; i += 3) {
-          add3DFace('KHOI_3D', getVert(idx.getX(i)), getVert(idx.getX(i + 1)), getVert(idx.getX(i + 2)));
+          triangles.push([getVert(idx.getX(i)), getVert(idx.getX(i + 1)), getVert(idx.getX(i + 2))]);
         }
       } else {
         for (let i = 0; i + 2 < pos.count; i += 3) {
-          add3DFace('KHOI_3D', getVert(i), getVert(i + 1), getVert(i + 2));
+          triangles.push([getVert(i), getVert(i + 1), getVert(i + 2)]);
         }
+      }
+
+      const keyOf = (p) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)},${Math.round(p[2] * 100)}`;
+      const edgeKey = (a, b) => {
+        const ka = keyOf(a);
+        const kb = keyOf(b);
+        return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+      };
+      const computeNormal = ([p1, p2, p3]) => {
+        const ux = p2[0] - p1[0], uy = p2[1] - p1[1], uz = p2[2] - p1[2];
+        const vx = p3[0] - p1[0], vy = p3[1] - p1[1], vz = p3[2] - p1[2];
+        const nx = uy * vz - uz * vy;
+        const ny = uz * vx - ux * vz;
+        const nz = ux * vy - uy * vx;
+        const len = Math.hypot(nx, ny, nz);
+        return len > 1e-9 ? [nx / len, ny / len, nz / len] : [0, 0, 0];
+      };
+
+      const normals = triangles.map(computeNormal);
+      const edgeMap = new Map();
+      for (let t = 0; t < triangles.length; t++) {
+        const tri = triangles[t];
+        const edges = [
+          edgeKey(tri[0], tri[1]),
+          edgeKey(tri[1], tri[2]),
+          edgeKey(tri[2], tri[0])
+        ];
+        for (const ek of edges) {
+          let list = edgeMap.get(ek);
+          if (!list) {
+            list = [];
+            edgeMap.set(ek, list);
+          }
+          list.push(t);
+        }
+      }
+
+      const isCoplanarInternal = (ek, tIdx) => {
+        const list = edgeMap.get(ek);
+        if (!list || list.length !== 2) return false;
+        const other = list[0] === tIdx ? list[1] : list[0];
+        const n1 = normals[tIdx];
+        const n2 = normals[other];
+        const dot = n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2];
+        return dot > 0.999;
+      };
+
+      for (let t = 0; t < triangles.length; t++) {
+        const [p1, p2, p3] = triangles[t];
+        let flags = 8; // Cạnh thứ 4 (p3 -> p3) luôn ẩn
+        if (isCoplanarInternal(edgeKey(p1, p2), t)) flags |= 1;
+        if (isCoplanarInternal(edgeKey(p2, p3), t)) flags |= 2;
+        if (isCoplanarInternal(edgeKey(p3, p1), t)) flags |= 4;
+        add3DFace('KHOI_3D', p1, p2, p3, flags);
       }
     }
 

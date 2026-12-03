@@ -35,8 +35,8 @@ export function openAutoCADExportModal({ mode = '2d', summary = {}, onConfirm })
 
   const title = is2D ? 'Xuất AutoCAD 2D (.DXF)' : 'Xuất 3 Hình Chiếu AutoCAD 2D (.DXF)';
   const subtitle = is2D
-    ? 'Chọn các thành phần đang có trên mặt phẳng 2D muốn đưa vào file DXF (tỉ lệ 1 ô = 10mm):'
-    : 'Chọn các hình chiếu và lớp nét muốn xuất từ mô hình 3D sang AutoCAD (tỉ lệ 1 ô = 10mm):';
+    ? 'Chọn các thành phần đang có trên mặt phẳng 2D muốn đưa vào file DXF (tỉ lệ 1:1 mm):'
+    : 'Chọn các hình chiếu và lớp nét muốn xuất từ mô hình 3D sang AutoCAD (tỉ lệ 1:1 mm):';
 
   modal.innerHTML = `
     <div class="autocad-export-header">

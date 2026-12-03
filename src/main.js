@@ -592,7 +592,7 @@ document.getElementById('btn-export-autocad-3d')?.addEventListener('click', asyn
     if (res.fallback) {
       alert(`Đã xuất ${res.filename} dạng lưới 3DFACE (do khối hiện tại không có dữ liệu B-Rep/OpenCascade). Mở trực tiếp trong AutoCAD bằng lệnh OPEN.`);
     } else {
-      alert(`Đã xuất ${res.filename} chuẩn STEP (tỉ lệ 1 ô = 10mm, giữ nguyên hình tròn thật). Trong AutoCAD, dùng lệnh IMPORT để nhập thành khối 3DSOLID chỉnh sửa được.`);
+      alert(`Đã xuất ${res.filename} chuẩn STEP (tỉ lệ 1:1 mm, giữ nguyên hình tròn thật). Trong AutoCAD, dùng lệnh IMPORT để nhập thành khối 3DSOLID chỉnh sửa được.`);
     }
   } catch (err) {
     console.error('Lỗi xuất AutoCAD 3D:', err);

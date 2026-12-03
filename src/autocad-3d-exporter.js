@@ -24,7 +24,7 @@ export async function exportAutoCAD3D(brush, filenameBase = 'autocad_3d_model', 
 
   const downloadBlob = deps.downloadBlob || defaultDownloadBlob;
   const download3DFaceDXF = deps.download3DFaceDXF || ((geom, name, scale) => DXFExporter.download3DFaceDXF(geom, name, scale));
-  const scale = 10;
+  const scale = 1;
 
   const replicadShape = brush._replicadShape || brush.userData?.replicadShape;
   if (replicadShape && typeof replicadShape.blobSTEP === 'function') {

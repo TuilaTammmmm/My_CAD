@@ -3482,13 +3482,13 @@ export class CAD2DEditor {
         dims.push({
           p1: { u: elem.cx, v: elem.cy },
           p2: { u: lx, v: ly },
-          label: `R${(elem.r * 10).toFixed(1)}`
+          label: `R${Number(elem.r).toFixed(1)}`
         });
       } else if (elem.type === 'dim') {
         dims.push({
           p1: elem.p1,
           p2: elem.p2,
-          label: typeof elem.dist === 'number' ? `${(elem.dist * 10).toFixed(1)}` : ''
+          label: typeof elem.dist === 'number' ? `${Number(elem.dist).toFixed(1)}` : ''
         });
       } else if (elem.type === 'dim-angle' && elem.label) {
         dims.push({

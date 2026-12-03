@@ -161,9 +161,9 @@ export class DXFExporter {
     } = options;
     const { h } = bounds;
 
-    const scale = 10; // 1 đơn vị grid = 10mm
-    const originX = 50;
-    const originY = 50;
+    const scale = 1; // 1 đơn vị = 1mm
+    const originX = 40;
+    const originY = 40;
 
     const out = this._createHeaderAndTables([
       ['0', 7, 'CONTINUOUS'],
@@ -282,8 +282,8 @@ export class DXFExporter {
       includeTitleBlock = true
     } = options;
 
-    const scale = 10;
-    const gap = 30;
+    const scale = 1;
+    const gap = 15;
 
     const getViewExtents = (viewData, fallbackW, fallbackH) => {
       let minU = Infinity, minV = Infinity, maxU = -Infinity, maxV = -Infinity;
@@ -384,10 +384,10 @@ export class DXFExporter {
    * Tạo nội dung DXF 3D (3DFACE) từ Three.js BufferGeometry (1 ô = 10mm).
    * Tự động đổi hệ tọa độ Three.js (Y-up) sang AutoCAD (Z-up) và ẩn các cạnh chéo đồng phẳng.
    */
-  static build3DFaceDXFString(geometry, scale = 10) {
+  static build3DFaceDXFString(geometry, scale = 1) {
     const out = this._createHeaderAndTables([
       ['0', 7, 'CONTINUOUS'],
-      ['KHOI_3D', 7, 'CONTINUOUS']
+      ['KHOI_3D', 9, 'CONTINUOUS']
     ]);
 
     out.push('0', 'SECTION', '2', 'ENTITIES');
@@ -482,7 +482,7 @@ export class DXFExporter {
     this._triggerDownload(dxfString, filename);
   }
 
-  static download3DFaceDXF(geometry, filename = 'khoi_3d_autocad.dxf', scale = 10) {
+  static download3DFaceDXF(geometry, filename = 'khoi_3d_autocad.dxf', scale = 1) {
     const dxfString = this.build3DFaceDXFString(geometry, scale);
     this._triggerDownload(dxfString, filename);
   }

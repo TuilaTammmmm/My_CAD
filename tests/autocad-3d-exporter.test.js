@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportAutoCAD3D } from '../src/autocad-3d-exporter.js';
 
-test('exportAutoCAD3D clones _replicadShape, scales by 10, and exports .stp when B-Rep exists', async () => {
+test('exportAutoCAD3D clones _replicadShape, scales by 1, and exports .stp when B-Rep exists', async () => {
   let scaledBy = null;
   let downloadedName = null;
   const fakeShape = {
@@ -31,12 +31,12 @@ test('exportAutoCAD3D clones _replicadShape, scales by 10, and exports .stp when
     }
   );
 
-  assert.equal(scaledBy, 10);
+  assert.equal(scaledBy, 1);
   assert.equal(downloadedName, 'part_6x4x4.stp');
   assert.deepEqual(res, { format: 'step', filename: 'part_6x4x4.stp', fallback: false });
 });
 
-test('exportAutoCAD3D falls back to 3DFACE .dxf at 10x scale when _replicadShape is missing', async () => {
+test('exportAutoCAD3D falls back to 3DFACE .dxf at 1:1 scale when _replicadShape is missing', async () => {
   let dxfArgs = null;
   const fakeGeom = { attributes: { position: { count: 0 } } };
 
@@ -50,6 +50,6 @@ test('exportAutoCAD3D falls back to 3DFACE .dxf at 10x scale when _replicadShape
   );
 
   assert.equal(dxfArgs.name, 'mesh_only_3d.dxf');
-  assert.equal(dxfArgs.scale, 10);
+  assert.equal(dxfArgs.scale, 1);
   assert.deepEqual(res, { format: 'dxf', filename: 'mesh_only_3d.dxf', fallback: true });
 });

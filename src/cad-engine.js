@@ -156,6 +156,60 @@ export class CadEngine {
 
   // Cắt vát chéo nghiêng
   cutSlant(targetBrush, planeType, p1, p2, depthMin, depthMax, cutAbove = true, op = 'cut', isFullDepth = false) {
+    if (isOCCTReady() && targetBrush?._replicadShape) {
+      try {
+        const du = p2.u - p1.u, dv = p2.v - p1.v;
+        const len = Math.hypot(du, dv);
+        if (len >= 0.0001) {
+          const midU = (p1.u + p2.u) / 2;
+          const midV = (p1.v + p2.v) / 2;
+          const tU = du / len, tV = dv / len;
+          let nU = -tV, nV = tU;
+          const isUp = (nV > 0.0001) || (Math.abs(nV) <= 0.0001 && nU > 0);
+          if (cutAbove !== isUp) {
+            nU = -nU;
+            nV = -nV;
+          }
+          if (targetBrush?.geometry && !targetBrush.geometry.boundingBox) {
+            targetBrush.geometry.computeBoundingBox();
+          }
+          const bounds = targetBrush?.geometry?.boundingBox || {
+            min: new THREE.Vector3(0, 0, 0),
+            max: new THREE.Vector3(60, 60, 60)
+          };
+          const maxDim = Math.max(
+            Math.abs(bounds.max.x - bounds.min.x),
+            Math.abs(bounds.max.y - bounds.min.y),
+            Math.abs(bounds.max.z - bounds.min.z),
+            60
+          );
+          const BOX_SPAN = Math.max(maxDim * 4, 1000);
+          let depthSpan = Math.abs(depthMax - depthMin) + 0.4;
+          let midDepth = (depthMin + depthMax) / 2;
+          if (isFullDepth) {
+            depthSpan = Math.max(maxDim * 4, 1000);
+            const bMin = (planeType === 'XY') ? bounds.min.z : (planeType === 'ZY') ? bounds.min.x : bounds.min.y;
+            const bMax = (planeType === 'XY') ? bounds.max.z : (planeType === 'ZY') ? bounds.max.x : bounds.max.y;
+            midDepth = (bMin + bMax) / 2;
+          }
+          let cutter = replicad.makeBox([-BOX_SPAN / 2, 0, -depthSpan / 2], [BOX_SPAN / 2, BOX_SPAN, depthSpan / 2]);
+          const angleDeg = ((Math.atan2(nV, nU) - Math.PI / 2) * 180) / Math.PI;
+          if (planeType === 'XY') {
+            cutter = cutter.rotate(angleDeg, [0, 0, 0], [0, 0, 1]).translate([midU, midV, midDepth]);
+          } else if (planeType === 'ZY') {
+            cutter = cutter.rotate(angleDeg, [0, 0, 0], [0, 0, 1]).rotate(-90, [0, 0, 0], [0, 1, 0]).translate([midDepth, midV, midU]);
+          } else if (planeType === 'XZ') {
+            cutter = cutter.rotate(angleDeg, [0, 0, 0], [0, 0, 1]).rotate(90, [0, 0, 0], [1, 0, 0]).translate([midU, midDepth, midV]);
+          }
+          const targetShape = targetBrush._replicadShape || targetBrush.userData?.replicadShape;
+          const nextShape = (op === 'add') ? targetShape.fuse(cutter) : targetShape.cut(cutter);
+          return replicadToBrush(nextShape, this.material);
+        }
+      } catch (err) {
+        console.warn('OCCT cutSlant fallback:', err);
+      }
+    }
+
     const geom = this.createSlantCutterGeometry(planeType, p1, p2, depthMin, depthMax, cutAbove, targetBrush, isFullDepth);
     if (!geom) return targetBrush;
 

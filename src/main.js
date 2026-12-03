@@ -12,7 +12,7 @@ import { ProjectionEngine } from './projection-engine.js';
 import { CAD2DEditor } from './cad2d-editor.js';
 import { InspectionTool } from './measure-tool.js';
 import { executeCadScript, rotateBrushAroundY, CAD_SCRIPT_PRESETS } from './cad-script.js';
-import { initOCCT } from './occt-kernel.js';
+import { initOCCT, replicadToBrush } from './occt-kernel.js';
 import { saveProjectState, loadProjectState } from './storage.js';
 import { captureViewportThumbnail } from './cloud-library.js';
 import { initCloudLibraryUI } from './cloud-library-ui.js';
@@ -270,22 +270,43 @@ function resetBaseBlock() {
   centerCamera();
 }
 
-function applyLoaded3DState(saved3D) {
-  if (!saved3D || !saved3D.geom) return false;
-  const loader = new THREE.BufferGeometryLoader();
-  const geom = loader.parse(saved3D.geom);
-  geom.computeVertexNormals();
-  geom.computeBoundingBox();
+async function applyLoaded3DState(saved3D) {
+  if (!saved3D || (!saved3D.geom && !saved3D.step)) return false;
 
-  const bb = geom.boundingBox;
-  if (bb && (Math.abs(bb.min.x) > 0.05 || Math.abs(bb.min.y) > 0.05 || Math.abs(bb.min.z) > 0.05)) {
-    geom.translate(-bb.min.x, -bb.min.y, -bb.min.z);
-    geom.computeBoundingBox();
+  let restoredBrush = null;
+  if (saved3D.step) {
+    try {
+      const { replicad: rep } = await initOCCT();
+      const shape = await rep.importSTEP(new Blob([saved3D.step], { type: 'text/plain' }));
+      if (shape) {
+        restoredBrush = replicadToBrush(shape, cad.material);
+      }
+    } catch (err) {
+      console.warn('OCCT STEP restore fallback to mesh:', err);
+    }
   }
 
-  const realW = Math.max(1, Math.round(geom.boundingBox.max.x));
-  const realH = Math.max(1, Math.round(geom.boundingBox.max.y));
-  const realD = Math.max(1, Math.round(geom.boundingBox.max.z));
+  if (!restoredBrush && saved3D.geom) {
+    const loader = new THREE.BufferGeometryLoader();
+    const geom = loader.parse(saved3D.geom);
+    geom.computeVertexNormals();
+    geom.computeBoundingBox();
+
+    const bb = geom.boundingBox;
+    if (bb && (Math.abs(bb.min.x) > 0.05 || Math.abs(bb.min.y) > 0.05 || Math.abs(bb.min.z) > 0.05)) {
+      geom.translate(-bb.min.x, -bb.min.y, -bb.min.z);
+      geom.computeBoundingBox();
+    }
+    restoredBrush = new Brush(geom, cad.material);
+    restoredBrush.updateMatrixWorld();
+  }
+
+  if (!restoredBrush) return false;
+  restoredBrush.geometry.computeBoundingBox();
+  const bb = restoredBrush.geometry.boundingBox;
+  const realW = Math.max(1, Math.round(bb.max.x - bb.min.x));
+  const realH = Math.max(1, Math.round(bb.max.y - bb.min.y));
+  const realD = Math.max(1, Math.round(bb.max.z - bb.min.z));
 
   W = Math.max(Number(saved3D.w) > 0 ? Number(saved3D.w) : 6, realW);
   H = Math.max(Number(saved3D.h) > 0 ? Number(saved3D.h) : 4, realH);
@@ -297,9 +318,6 @@ function applyLoaded3DState(saved3D) {
   if (dimW) dimW.value = W;
   if (dimH) dimH.value = H;
   if (dimD) dimD.value = D;
-
-  const restoredBrush = new Brush(geom, cad.material);
-  restoredBrush.updateMatrixWorld();
 
   isRestoredFromAutoSave = true;
   clearHistory();
@@ -314,7 +332,7 @@ async function initAppStorage() {
     const saved2D = await loadProjectState('state_2d');
     const savedMode = await loadProjectState('app_mode');
 
-    if (applyLoaded3DState(saved3D)) {
+    if (await applyLoaded3DState(saved3D)) {
       const badge = document.getElementById('autosave-status');
       if (badge) {
         badge.textContent = '✓ Đã khôi phục';
@@ -557,7 +575,7 @@ window.addEventListener('keydown', (e) => {
 // Export AutoCAD 2D (3 hình chiếu vuông góc từ khối 3D)
 document.getElementById('btn-export-autocad-2d')?.addEventListener('click', () => {
   if (!currentBrush) return;
-  const proj = projectionEngine.generateProjections(currentBrush, { w: W, h: H, d: D });
+  const proj = projectionEngine.generateProjections(currentBrush, { w: W, h: H, d: D }, { includeHidden: true });
   openAutoCADExportModal({
     mode: '3d-to-2d',
     onConfirm: (opts) => {
@@ -1258,11 +1276,22 @@ initCloudLibraryUI({
     const rotSel = document.getElementById('script-front-rot');
     const frontRotDeg = rotSel ? (Number(rotSel.value) || 0) : 0;
 
+    let stepData = null;
+    const repShape = currentBrush?._replicadShape || currentBrush?.userData?.replicadShape;
+    if (has3DData && repShape && typeof repShape.blobSTEP === 'function') {
+      try {
+        const stepBlob = await repShape.blobSTEP();
+        stepData = await stepBlob.text();
+      } catch (err) {
+        console.warn('Could not serialize STEP for cloud save:', err);
+      }
+    }
+
     return {
       name,
       author,
       state3d: has3DData
-        ? { w: W, h: H, d: D, geom: currentBrush.geometry.toJSON() }
+        ? { w: W, h: H, d: D, geom: currentBrush.geometry.toJSON(), step: stepData }
         : null,
       state2d: has2DData
         ? { elements: cad2dEditor.elements, bounds: cad2dEditor.bounds }
@@ -1285,8 +1314,8 @@ initCloudLibraryUI({
       cad2dEditor.loadSavedElements(data.state2d.elements, data.state2d.bounds);
       cad2dEditor.triggerAutoSave();
     }
-    if (data.state3d && data.state3d.geom) {
-      applyLoaded3DState(data.state3d);
+    if (data.state3d && (data.state3d.geom || data.state3d.step)) {
+      await applyLoaded3DState(data.state3d);
       if (appMode !== '3d') switchTo3D();
     } else if (data.state2d && Array.isArray(data.state2d.elements) && data.state2d.elements.length > 0) {
       if (appMode !== '2d') switchTo2D();

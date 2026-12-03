@@ -21,7 +21,7 @@ export class ProjectionEngine {
    * @param {Object} bounds - Kích thước { w, h, d }
    * @returns {Object} { front, top, side, right, bounds }
    */
-  generateProjections(brush, bounds = { w: 6, h: 4, d: 4 }) {
+  generateProjections(brush, bounds = { w: 6, h: 4, d: 4 }, options = {}) {
     if (!brush || !brush.geometry) {
       return {
         front: { visible: [], hidden: [] },
@@ -32,9 +32,10 @@ export class ProjectionEngine {
       };
     }
 
-    const front = this.projectOrthographic(brush, 'front', bounds);
-    const top = this.projectOrthographic(brush, 'top', bounds);
-    const right = this.projectOrthographic(brush, 'right', bounds);
+    const includeHidden = Boolean(options.includeHidden);
+    const front = this.projectOrthographic(brush, 'front', bounds, includeHidden);
+    const top = this.projectOrthographic(brush, 'top', bounds, includeHidden);
+    const right = this.projectOrthographic(brush, 'right', bounds, includeHidden);
     const side = right;
 
     return { front, top, side, right, bounds };
@@ -43,10 +44,10 @@ export class ProjectionEngine {
   /**
    * Chiếu trực giao một hướng nhìn cụ thể
    */
-  projectOrthographic(brush, viewType, bounds) {
+  projectOrthographic(brush, viewType, bounds, includeHidden = false) {
     if (isOCCTReady() && brush?._replicadShape) {
       try {
-        return this.projectWithOCCT(brush._replicadShape, viewType, bounds);
+        return this.projectWithOCCT(brush._replicadShape, viewType, bounds, includeHidden);
       } catch (err) {
         console.warn('OCCT HLR projection fallback:', err);
       }
@@ -77,12 +78,13 @@ export class ProjectionEngine {
       map2DFn = (pt) => ({ u: Number((d - pt.z).toFixed(3)), v: Number(pt.y.toFixed(3)) });
     }
 
-    // 1. Lọc cạnh có mặt kề hướng về camera (Back-face Culling từ các cạnh kỹ thuật sạch của khối)
-    const candidateEdges = this.extractCandidateEdges(brush, viewDir);
+    // 1. Lọc cạnh có mặt kề hướng về camera (hoặc lấy tất cả cạnh sạch nếu cần nét khuất)
+    const candidateEdges = this.extractCandidateEdges(brush, viewDir, includeHidden);
 
     brush.updateMatrixWorld();
     const raycaster = new THREE.Raycaster();
     const visibleSegments = [];
+    const hiddenSegments = [];
 
     for (const edge of candidateEdges) {
       const p1_2d = map2DFn(edge.p1);
@@ -123,16 +125,19 @@ export class ProjectionEngine {
 
         if (!isOccluded) {
           visibleSegments.push({ p1: subP1_2D, p2: subP2_2D });
+        } else if (includeHidden) {
+          hiddenSegments.push({ p1: subP1_2D, p2: subP2_2D });
         }
       }
     }
 
     // 2. Gộp các đoạn thẳng cùng phương thành các cạnh hoàn chỉnh
     const mergedVisible = this.mergeCollinear2DLines(visibleSegments);
+    const mergedHidden = includeHidden ? this.mergeCollinear2DLines(hiddenSegments) : [];
 
     return {
       visible: mergedVisible,
-      hidden: [] // Chỉ giữ nét thấy, không hiển thị nét ẩn theo yêu cầu
+      hidden: mergedHidden
     };
   }
 
@@ -141,7 +146,7 @@ export class ProjectionEngine {
    * Lấy trực tiếp từ các cạnh kỹ thuật sạch của CadEngine (đã lọc nét rác, góc cắt 25 độ, nối liền)
    * và áp dụng Back-Face Culling để loại bỏ hoàn toàn các cạnh nằm ở mặt sau/đáy.
    */
-  extractCandidateEdges(brush, viewDir) {
+  extractCandidateEdges(brush, viewDir, includeHidden = false) {
     let ePos = null;
     if (this.cad && this.cad.createEdges) {
       const edgeMesh = this.cad.createEdges(brush);
@@ -204,7 +209,7 @@ export class ProjectionEngine {
         }
       }
 
-      if (hasFacingFace) {
+      if (hasFacingFace || includeHidden) {
         candidateEdges.push({ p1, p2 });
       }
     }
@@ -334,10 +339,29 @@ export class ProjectionEngine {
     return result;
   }
 
+  _extractProjectedLines(edges, offsetU, offsetV) {
+    if (!edges || edges.length === 0) return [];
+    const compound = replicad.compoundShapes(edges);
+    const edgeMesh = compound.meshEdges({ tolerance: 0.05, angularTolerance: 0.1 });
+    const linesArr = edgeMesh.lines;
+
+    const result = [];
+    for (let i = 0; i < linesArr.length; i += 6) {
+      const u1 = Number((linesArr[i] + offsetU).toFixed(3));
+      const v1 = Number((linesArr[i + 1] + offsetV).toFixed(3));
+      const u2 = Number((linesArr[i + 3] + offsetU).toFixed(3));
+      const v2 = Number((linesArr[i + 4] + offsetV).toFixed(3));
+      if (Math.hypot(u2 - u1, v2 - v1) > 0.005) {
+        result.push({ p1: { u: u1, v: v1 }, p2: { u: u2, v: v2 } });
+      }
+    }
+    return this.mergeCollinear2DLines(result);
+  }
+
   /**
    * True B-Rep Hidden Line Removal (HLR) via OpenCascade / replicad
    */
-  projectWithOCCT(shape, viewType, bounds) {
+  projectWithOCCT(shape, viewType, bounds, includeHidden = false) {
     const { w, h, d } = bounds;
     let camera;
     let offsetU = 0;
@@ -353,29 +377,10 @@ export class ProjectionEngine {
       offsetU = d;
     }
 
-    const { visible } = replicad.makeProjectedEdges(shape, camera, false);
-    if (!visible || visible.length === 0) {
-      return { visible: [], hidden: [] };
-    }
-
-    const compound = replicad.compoundShapes(visible);
-    const edgeMesh = compound.meshEdges({ tolerance: 0.05, angularTolerance: 0.1 });
-    const linesArr = edgeMesh.lines;
-
-    const visibleLines = [];
-    for (let i = 0; i < linesArr.length; i += 6) {
-      const u1 = Number((linesArr[i] + offsetU).toFixed(3));
-      const v1 = Number((linesArr[i + 1] + offsetV).toFixed(3));
-      const u2 = Number((linesArr[i + 3] + offsetU).toFixed(3));
-      const v2 = Number((linesArr[i + 4] + offsetV).toFixed(3));
-      if (Math.hypot(u2 - u1, v2 - v1) > 0.005) {
-        visibleLines.push({ p1: { u: u1, v: v1 }, p2: { u: u2, v: v2 } });
-      }
-    }
-
+    const { visible, hidden } = replicad.makeProjectedEdges(shape, camera, includeHidden);
     return {
-      visible: this.mergeCollinear2DLines(visibleLines),
-      hidden: []
+      visible: this._extractProjectedLines(visible, offsetU, offsetV),
+      hidden: includeHidden ? this._extractProjectedLines(hidden, offsetU, offsetV) : []
     };
   }
 }

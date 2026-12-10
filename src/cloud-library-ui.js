@@ -414,6 +414,14 @@ export function initCloudLibraryUI({ getPayload, applyPayload }) {
         }
         const data = await loadCloudModelData(matched.dataUrl);
         await applyPayload(data, matched);
+        try {
+          const cleanUrl = new URL(buildLibraryShareUrl(matched));
+          if (window.location.pathname !== cleanUrl.pathname || window.location.search) {
+            window.history.replaceState(null, '', cleanUrl.pathname);
+          }
+        } catch {
+          // Bỏ qua nếu không thể cập nhật URL
+        }
         if (badge) {
           badge.textContent = `✓ ${matched.name}`;
           badge.style.color = '#34d399';

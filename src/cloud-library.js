@@ -1,15 +1,43 @@
 const API_ENDPOINT = '/api/models';
 const OWN_TOKENS_KEY = 'mycad_cloud_own_tokens';
 const ADMIN_PIN_SESSION_KEY = 'mycad_cloud_admin_pin';
-const URL_TAG_KEYS = ['lib', 'model', 'tag', 'id'];
+const URL_TAG_KEYS = ['lib', 'm', 'model', 'tag', 'id'];
 
 /**
- * Đọc tag/mã mẫu thư viện từ query string (?lib=..., ?model=..., ?tag=..., ?id=...) hoặc hash (#lib=...).
+ * Chuyển tên mẫu CAD tiếng Việt thành slug ASCII ngắn gọn, sạch cho URL.
+ */
+export function slugifyModelName(name) {
+  if (typeof name !== 'string') return '';
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/[øØ]/g, 'o')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Đọc tag/mã mẫu thư viện từ đường dẫn (/lib/<slug>), query string (?lib=..., ?m=..., ?model=..., ?tag=..., ?id=...) hoặc hash.
  */
 export function parseLibraryTagFromUrl(
   search = typeof window !== 'undefined' ? window.location.search : '',
-  hash = typeof window !== 'undefined' ? window.location.hash : ''
+  hash = typeof window !== 'undefined' ? window.location.hash : '',
+  pathname = typeof window !== 'undefined' ? window.location.pathname : ''
 ) {
+  if (typeof pathname === 'string') {
+    const pathMatch = pathname.match(/^\/lib\/([^/?#]+)\/?$/);
+    if (pathMatch && pathMatch[1]) {
+      try {
+        const decoded = decodeURIComponent(pathMatch[1]).trim();
+        if (decoded) return decoded;
+      } catch {
+        return pathMatch[1].trim();
+      }
+    }
+  }
+
   const tryParams = (raw) => {
     if (!raw) return '';
     const params = new URLSearchParams(raw);
@@ -30,7 +58,7 @@ export function parseLibraryTagFromUrl(
 }
 
 /**
- * Tìm mẫu CAD trong danh sách thư viện theo id (chính xác) hoặc tên (không phân biệt hoa/thường).
+ * Tìm mẫu CAD trong danh sách thư viện theo id, tên (không phân biệt hoa/thường), hoặc slug.
  */
 export function findCloudModelByTag(models, tag) {
   const needle = typeof tag === 'string' ? tag.trim() : '';
@@ -40,26 +68,32 @@ export function findCloudModelByTag(models, tag) {
   if (byId) return byId;
 
   const lowerNeedle = needle.toLowerCase();
-  return models.find(
+  const byName = models.find(
     (m) => m && typeof m.name === 'string' && m.name.trim().toLowerCase() === lowerNeedle
+  );
+  if (byName) return byName;
+
+  const slugNeedle = slugifyModelName(needle);
+  if (!slugNeedle) return null;
+  return models.find(
+    (m) => m && typeof m.name === 'string' && slugifyModelName(m.name) === slugNeedle
   ) || null;
 }
 
 /**
- * Tạo đường dẫn chia sẻ mở thẳng mẫu từ thư viện (?lib=...).
+ * Tạo đường dẫn chia sẻ ngắn gọn mở thẳng mẫu từ thư viện (/lib/<slug>).
  */
 export function buildLibraryShareUrl(
   modelOrTag,
   locationLike = typeof window !== 'undefined' ? window.location : null
 ) {
-  const tag =
+  const rawSlug =
     typeof modelOrTag === 'string'
-      ? modelOrTag.trim()
-      : (modelOrTag?.id || modelOrTag?.name || '').trim();
+      ? slugifyModelName(modelOrTag) || modelOrTag.trim()
+      : slugifyModelName(modelOrTag?.name || '') || (modelOrTag?.id || '').trim();
   const origin = locationLike?.origin || 'https://mycad-one.vercel.app';
-  const pathname = locationLike?.pathname || '/';
-  if (!tag) return `${origin}${pathname}`;
-  return `${origin}${pathname}?lib=${encodeURIComponent(tag)}`;
+  if (!rawSlug) return `${origin}/`;
+  return `${origin}/lib/${encodeURIComponent(rawSlug)}`;
 }
 
 function readOwnTokensMap() {

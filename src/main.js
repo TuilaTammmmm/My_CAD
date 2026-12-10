@@ -14,7 +14,7 @@ import { InspectionTool } from './measure-tool.js';
 import { executeCadScript, rotateBrushAroundY, CAD_SCRIPT_PRESETS } from './cad-script.js';
 import { initOCCT, replicadToBrush } from './occt-kernel.js';
 import { saveProjectState, loadProjectState } from './storage.js';
-import { captureViewportThumbnail } from './cloud-library.js';
+import { captureViewportThumbnail, parseLibraryTagFromUrl } from './cloud-library.js';
 import { initCloudLibraryUI } from './cloud-library-ui.js';
 import { setRenderCallback, requestRender } from './render-scheduler.js';
 import { inject } from '@vercel/analytics';
@@ -327,6 +327,9 @@ async function applyLoaded3DState(saved3D) {
 }
 
 async function initAppStorage() {
+  if (parseLibraryTagFromUrl()) {
+    return;
+  }
   try {
     const saved3D = await loadProjectState('state_3d');
     const saved2D = await loadProjectState('state_2d');

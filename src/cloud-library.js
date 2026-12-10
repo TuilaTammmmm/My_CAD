@@ -1,6 +1,66 @@
 const API_ENDPOINT = '/api/models';
 const OWN_TOKENS_KEY = 'mycad_cloud_own_tokens';
 const ADMIN_PIN_SESSION_KEY = 'mycad_cloud_admin_pin';
+const URL_TAG_KEYS = ['lib', 'model', 'tag', 'id'];
+
+/**
+ * Đọc tag/mã mẫu thư viện từ query string (?lib=..., ?model=..., ?tag=..., ?id=...) hoặc hash (#lib=...).
+ */
+export function parseLibraryTagFromUrl(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+  hash = typeof window !== 'undefined' ? window.location.hash : ''
+) {
+  const tryParams = (raw) => {
+    if (!raw) return '';
+    const params = new URLSearchParams(raw);
+    for (const key of URL_TAG_KEYS) {
+      const val = params.get(key);
+      if (typeof val === 'string' && val.trim()) {
+        return val.trim();
+      }
+    }
+    return '';
+  };
+
+  const fromSearch = tryParams(search);
+  if (fromSearch) return fromSearch;
+
+  const cleanHash = typeof hash === 'string' ? hash.replace(/^#[/?]?/, '') : '';
+  return tryParams(cleanHash);
+}
+
+/**
+ * Tìm mẫu CAD trong danh sách thư viện theo id (chính xác) hoặc tên (không phân biệt hoa/thường).
+ */
+export function findCloudModelByTag(models, tag) {
+  const needle = typeof tag === 'string' ? tag.trim() : '';
+  if (!needle || !Array.isArray(models)) return null;
+
+  const byId = models.find((m) => m && typeof m.id === 'string' && m.id === needle);
+  if (byId) return byId;
+
+  const lowerNeedle = needle.toLowerCase();
+  return models.find(
+    (m) => m && typeof m.name === 'string' && m.name.trim().toLowerCase() === lowerNeedle
+  ) || null;
+}
+
+/**
+ * Tạo đường dẫn chia sẻ mở thẳng mẫu từ thư viện (?lib=...).
+ */
+export function buildLibraryShareUrl(
+  modelOrTag,
+  locationLike = typeof window !== 'undefined' ? window.location : null
+) {
+  const tag =
+    typeof modelOrTag === 'string'
+      ? modelOrTag.trim()
+      : (modelOrTag?.id || modelOrTag?.name || '').trim();
+  const origin = locationLike?.origin || 'https://mycad-one.vercel.app';
+  const pathname = locationLike?.pathname || '/';
+  if (!tag) return `${origin}${pathname}`;
+  return `${origin}${pathname}?lib=${encodeURIComponent(tag)}`;
+}
 
 function readOwnTokensMap() {
   try {

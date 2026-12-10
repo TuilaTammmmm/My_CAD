@@ -2227,6 +2227,8 @@ kbd {
   transform: translate(-50%, -50%);
   width: min(840px, calc(100vw - 24px));
   max-height: 88dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: var(--p-surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -2237,6 +2239,10 @@ kbd {
   flex-direction: column;
   gap: var(--s-3);
   color: var(--p-ink);
+}
+
+.cloud-lib-modal > * {
+  flex-shrink: 0;
 }
 
 .cloud-save-box {
@@ -2446,6 +2452,8 @@ kbd {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 10px;
   overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 180px;
   max-height: 46vh;
   padding-right: 4px;
 }
@@ -2699,6 +2707,46 @@ kbd {
   .script-footer {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .cloud-lib-modal {
+    width: calc(100vw - 16px);
+    max-height: 92dvh;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .cloud-save-box {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .cloud-save-inputs input,
+  .cloud-toolbar input,
+  .cloud-admin-bar input {
+    min-width: 0;
+    width: 100%;
+  }
+
+  #btn-cloud-save {
+    flex: 1 1 100%;
+  }
+
+  .cloud-save-options {
+    gap: 8px 12px;
+    font-size: 12px;
+  }
+
+  #cloud-search-input {
+    flex: 1 1 100%;
+  }
+
+  .cloud-models-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+    min-height: 140px;
   }
 }
 

@@ -7,7 +7,10 @@ import {
   getOwnDeleteToken,
   removeOwnDeleteToken,
   getStoredAdminPin,
-  setStoredAdminPin
+  setStoredAdminPin,
+  parseLibraryTagFromUrl,
+  findCloudModelByTag,
+  buildLibraryShareUrl
 } from './cloud-library.js';
 import { createSvgElement } from './ui-icons.js';
 
@@ -189,6 +192,27 @@ export function initCloudLibraryUI({ getPayload, applyPayload }) {
       });
       actions.appendChild(btnOpen);
 
+      const btnShare = document.createElement('button');
+      btnShare.type = 'button';
+      btnShare.className = 'btn-cloud-secondary';
+      btnShare.title = 'Sao chép link mở trực tiếp mẫu này';
+      btnShare.setAttribute('aria-label', `Sao chép link mở trực tiếp ${model.name || 'mẫu CAD'}`);
+      btnShare.append(createSvgElement('link', 13));
+      btnShare.addEventListener('click', async () => {
+        const shareUrl = buildLibraryShareUrl(model);
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(shareUrl);
+            setStatus(`Đã sao chép link mở trực tiếp mẫu "${model.name}": ${shareUrl}`, 'success');
+          } else {
+            window.prompt('Sao chép đường dẫn mở trực tiếp:', shareUrl);
+          }
+        } catch {
+          window.prompt('Sao chép đường dẫn mở trực tiếp:', shareUrl);
+        }
+      });
+      actions.appendChild(btnShare);
+
       if (isAdminActive || ownToken) {
         const btnDel = document.createElement('button');
         btnDel.type = 'button';
@@ -361,4 +385,51 @@ export function initCloudLibraryUI({ getPayload, applyPayload }) {
     if (adminBar) adminBar.style.display = 'none';
     setStatus('Đã thoát chế độ Admin.', 'info');
   });
+
+  const initialTag = parseLibraryTagFromUrl();
+  if (initialTag) {
+    (async () => {
+      const badge = document.getElementById('autosave-status');
+      if (badge) {
+        badge.textContent = '⏳ Đang tải mẫu...';
+        badge.style.color = '#94a3b8';
+      }
+      try {
+        const models = await fetchCloudModels();
+        cachedModels = models;
+        const matched = findCloudModelByTag(models, initialTag);
+        if (!matched) {
+          modal.style.display = 'flex';
+          const backdrop = document.getElementById('modal-backdrop');
+          if (backdrop) backdrop.style.display = 'block';
+          syncAdminUI();
+          if (searchInput) searchInput.value = initialTag;
+          renderModels();
+          setStatus(`Không tìm thấy mẫu "${initialTag}" trong thư viện.`, 'error');
+          if (badge) {
+            badge.textContent = '⚠ Không tìm thấy mẫu';
+            badge.style.color = '#f87171';
+          }
+          return;
+        }
+        const data = await loadCloudModelData(matched.dataUrl);
+        await applyPayload(data, matched);
+        if (badge) {
+          badge.textContent = `✓ ${matched.name}`;
+          badge.style.color = '#34d399';
+        }
+      } catch (err) {
+        modal.style.display = 'flex';
+        const backdrop = document.getElementById('modal-backdrop');
+        if (backdrop) backdrop.style.display = 'block';
+        syncAdminUI();
+        renderModels();
+        setStatus(err.message || `Không thể tải mẫu "${initialTag}" từ thư viện.`, 'error');
+        if (badge) {
+          badge.textContent = '⚠ Lỗi tải mẫu';
+          badge.style.color = '#f87171';
+        }
+      }
+    })();
+  }
 }

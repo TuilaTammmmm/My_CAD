@@ -12,6 +12,7 @@ import { ProjectionEngine } from './projection-engine.js';
 import { CAD2DEditor } from './cad2d-editor.js';
 import { InspectionTool } from './measure-tool.js';
 import { executeCadScript, rotateBrushAroundY, CAD_SCRIPT_PRESETS } from './cad-script.js';
+import { isAutoCADScript, parseAutoCAD2DScript, executeAutoCAD3DScript } from './autocad-script-runner.js';
 import { initOCCT, replicadToBrush } from './occt-kernel.js';
 import { saveProjectState, loadProjectState } from './storage.js';
 import { captureViewportThumbnail, parseLibraryTagFromUrl } from './cloud-library.js';
@@ -1077,25 +1078,57 @@ async function runCadScriptFromModal() {
   const prevLabel = runBtn ? runBtn.textContent : '';
   if (runBtn) {
     runBtn.disabled = true;
-    runBtn.textContent = 'Đang dựng B-Rep...';
+    runBtn.textContent = 'Đang xử lý...';
   }
   try {
-    const rotSel = document.getElementById('script-front-rot');
-    const frontRotDeg = rotSel ? (Number(rotSel.value) || 0) : 0;
-    const { brush, w, h, d } = await executeCadScript(scriptInput.value, cad, { w: W, h: H, d: D, frontRotDeg });
-    W = w;
-    H = h;
-    D = d;
-    const dimW = document.getElementById('dim-w');
-    const dimH = document.getElementById('dim-h');
-    const dimD = document.getElementById('dim-d');
-    if (dimW) dimW.value = W;
-    if (dimH) dimH.value = H;
-    if (dimD) dimD.value = D;
+    const code = scriptInput.value;
+    if (isAutoCADScript(code)) {
+      const has3DCmd = /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE)\b/i.test(code);
+      if (has3DCmd) {
+        const { brush, w, h, d } = await executeAutoCAD3DScript(code, cad);
+        W = w;
+        H = h;
+        D = d;
+        const dimW = document.getElementById('dim-w');
+        const dimH = document.getElementById('dim-h');
+        const dimD = document.getElementById('dim-d');
+        if (dimW) dimW.value = W;
+        if (dimH) dimH.value = H;
+        if (dimD) dimD.value = D;
 
-    setModel(brush, true);
-    gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
-    centerCamera();
+        if (appMode === '2d') switchTo3D();
+        setModel(brush, true);
+        gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
+        centerCamera();
+      } else {
+        const parsed = parseAutoCAD2DScript(code);
+        if (appMode !== '2d') switchTo2D();
+        cad2dEditor.elements = parsed.elements;
+        cad2dEditor.currentViewW = parsed.bounds.w;
+        cad2dEditor.currentViewH = parsed.bounds.h;
+        cad2dEditor.saveHistory();
+        cad2dEditor.centerView();
+        cad2dEditor.render();
+      }
+    } else {
+      const rotSel = document.getElementById('script-front-rot');
+      const frontRotDeg = rotSel ? (Number(rotSel.value) || 0) : 0;
+      const { brush, w, h, d } = await executeCadScript(code, cad, { w: W, h: H, d: D, frontRotDeg });
+      W = w;
+      H = h;
+      D = d;
+      const dimW = document.getElementById('dim-w');
+      const dimH = document.getElementById('dim-h');
+      const dimD = document.getElementById('dim-d');
+      if (dimW) dimW.value = W;
+      if (dimH) dimH.value = H;
+      if (dimD) dimD.value = D;
+
+      if (appMode === '2d') switchTo3D();
+      setModel(brush, true);
+      gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
+      centerCamera();
+    }
     if (scriptModal) scriptModal.style.display = 'none';
     syncModalBackdrop();
   } catch (err) {
@@ -1106,7 +1139,7 @@ async function runCadScriptFromModal() {
   } finally {
     if (runBtn) {
       runBtn.disabled = false;
-      runBtn.textContent = prevLabel || 'Chạy Script → 3D';
+      runBtn.textContent = prevLabel || 'Chạy Code → 3D / 2D';
     }
   }
 }

@@ -205,13 +205,6 @@
               <span class="tool-text">Thư viện chung</span>
             </button>
 
-            <button class="tool-btn" id="btn-open-script" type="button" title="Viết hoặc dán mã CAD Script để dựng khối 3D">
-              <span class="tool-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-              </span>
-              <span class="tool-text">Code → 3D (Script)</span>
-            </button>
-
             <button class="tool-btn" id="btn-open-dim" type="button" title="Cài đặt kích thước phôi ban đầu">
               <span class="tool-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
@@ -527,6 +520,15 @@
 
       </div>
 
+      <div class="sidebar-bottom-dock">
+        <button class="tool-btn" id="btn-open-script" type="button" title="Dán mã CAD Script hoặc Script AutoCAD (.SCR) để dựng khối 3D hoặc bản vẽ 2D">
+          <span class="tool-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </span>
+          <span class="tool-text">Code → 3D / 2D</span>
+        </button>
+      </div>
+
     </aside>
 
     <!-- KHÔNG GIAN BẢN VẼ 2D -->
@@ -575,7 +577,7 @@
       <div class="popover-header">
         <span class="popover-title-group">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-          <span id="script-modal-title">Code → 3D (CAD Script)</span>
+          <span id="script-modal-title">Code → 3D / 2D (CAD Script &amp; AutoCAD .SCR)</span>
         </span>
         <button id="btn-close-script" class="close-x" type="button" aria-label="Đóng bảng mã lệnh CAD Script">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -629,11 +631,11 @@
       <div class="script-cheatsheet">
         <code>hop(w,h,d)</code> · <code>hop_bo(w,h,d,r)</code> · <code>tru(r,h,trục)</code> · <code>ong(rNgoai,rTrong,h,trục)</code> · <code>.khoet(...)</code> · <code>.ghep(...)</code> · <code>.dich(x,y,z)</code> · <code>.xoay(rx,ry,rz)</code> · <code>.bo(r)</code> · <code>.vat(d)</code>
       </div>
-      <textarea id="cad-script-input" spellcheck="false" placeholder="// Viết code CAD và return khối cuối cùng..." aria-label="Mã lệnh CAD Script"></textarea>
+      <textarea id="cad-script-input" spellcheck="false" placeholder="// Dán CAD Script (hop, tru, khoet...) hoặc lệnh AutoCAD (_LINE, _CIRCLE, _ARC, _BOX, _CYLINDER, _SUBTRACT...)" aria-label="Mã lệnh CAD Script"></textarea>
       <div id="cad-script-error" class="script-error" style="display: none;"></div>
       <div class="script-footer">
-        <span class="script-hint">Hỗ trợ Tiếng Việt (hop, tru, khoet...) &amp; Tiếng Anh (box, cylinder, cut...) · <kbd>Ctrl+Enter</kbd> để chạy</span>
-        <button class="btn-primary-reset btn-run-script" id="btn-run-script" type="button">Chạy Script → 3D</button>
+        <span class="script-hint">Hỗ trợ CAD Script (hop, tru, box...) &amp; AutoCAD (.SCR: _LINE, _CIRCLE, _ARC, _BOX, _CYLINDER...) · <kbd>Ctrl+Enter</kbd></span>
+        <button class="btn-primary-reset btn-run-script" id="btn-run-script" type="button">Chạy Code → 3D / 2D</button>
       </div>
     </div>
 

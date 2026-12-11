@@ -7,6 +7,7 @@ import {
 } from '../src/autocad-guide-generator.js';
 import { DXFExporter } from '../src/dxf-exporter.js';
 import { extractCirclesAndArcsFromLines } from '../src/curve-fitter.js';
+import { isAutoCADScript, parseAutoCAD2DScript } from '../src/autocad-script-runner.js';
 
 test('generateAutoCAD2DGuide generates sequential steps and true CIRCLE/ARC commands', () => {
   const guide = generateAutoCAD2DGuide({
@@ -123,4 +124,30 @@ test('extractCirclesAndArcsFromLines collapses segmented circle into 1 CIRCLE', 
   assert.ok(Math.abs(res.circles[0].cx - cx) < 0.05);
   assert.ok(Math.abs(res.circles[0].cy - cy) < 0.05);
   assert.ok(Math.abs(res.circles[0].r - r) < 0.05);
+});
+
+test('isAutoCADScript distinguishes AutoCAD SCR from JS CAD Script', () => {
+  assert.equal(isAutoCADScript('const a = hop(60,40,50);\nreturn a;'), false);
+  assert.equal(isAutoCADScript('_LINE 0,0 60,0 \n_CIRCLE 30,20 10'), true);
+  assert.equal(isAutoCADScript('_BOX 0,-40,0 60,0,30\n_CYLINDER 30,-20,30 8 _A 30,-20,0\n_SUBTRACT'), true);
+});
+
+test('parseAutoCAD2DScript parses LINE, CIRCLE, ARC, and hidden layer into 2D elements', () => {
+  const scr = `
+    OSMODE 0
+    _-LAYER _S NET_THAY
+    _LINE 40,40 100,40
+    _CIRCLE 70,60 10
+    _ARC _C 50,50 60,50 50,60
+    _-LAYER _S NET_KHUAT
+    _LINE 40,80 100,80
+  `;
+  const parsed = parseAutoCAD2DScript(scr);
+  assert.equal(parsed.elements.length, 4);
+  assert.equal(parsed.elements[0].type, 'line');
+  assert.equal(parsed.elements[0].style, 'visible');
+  assert.equal(parsed.elements[1].type, 'circle');
+  assert.equal(parsed.elements[1].r, 10);
+  assert.equal(parsed.elements[2].type, 'arc');
+  assert.equal(parsed.elements[3].style, 'hidden');
 });

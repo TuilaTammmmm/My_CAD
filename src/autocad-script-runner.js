@@ -442,7 +442,12 @@ export async function executeAutoCAD3DScript(code, cadEngine, options = {}) {
   }
 
   if (solids.length === 0) {
-    throw new Error('Không tìm thấy lệnh dựng khối 3D AutoCAD hợp lệ (_BOX, _CYLINDER, _SUBTRACT, _UNION, _FILLETEDGE).');
+    const dimMatch = code.match(/W\s*=\s*([\d.]+)\s*,\s*D\s*=\s*([\d.]+)\s*,\s*H\s*=\s*([\d.]+)/i);
+    if (dimMatch) {
+      solids.push(replicad.makeBox([0, 0, 0], [Number(dimMatch[1]), Number(dimMatch[3]), Number(dimMatch[2])]));
+    } else {
+      throw new Error('Không tìm thấy lệnh dựng khối 3D AutoCAD hợp lệ (_BOX, _CYLINDER, _SUBTRACT, _UNION, _FILLETEDGE).');
+    }
   }
 
   // Nếu còn nhiều khối rời chưa UNION, tự động gộp lại

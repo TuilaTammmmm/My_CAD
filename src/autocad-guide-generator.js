@@ -197,7 +197,7 @@ export function generateAutoCADMultiViewGuide(views, options = {}) {
     includeTitleBlock = true
   } = options;
 
-  const gap = 15;
+  const gap = 25;
   const frontW = bounds.w || 60;
   const frontH = bounds.h || 40;
   const topH = bounds.d || 40;
@@ -573,15 +573,69 @@ export function generateAutoCAD3DGuide({
     if (includeBaseBox) {
       steps.push({
         id: 'base-frame',
-        title: `Khung bao kích thước tổng thể (${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm)`,
-        command: 'BOX (hoặc REGION + EXTRUDE)',
-        toolPath: 'Solid → Primitive → Box / Extrude',
-        description: `Kích thước bao ngoài của chi tiết là Dài ${fmt(w)} mm × Rộng ${fmt(d)} mm × Cao ${fmt(h)} mm. Dưới đây là đầy đủ biên dạng 2D chiếu và các trụ/lỗ B-Rep để dựng lại khối đặc 3DSOLID trong AutoCAD.`,
-        code: `; Kích thước bao: W=${fmt(w)}, D=${fmt(d)}, H=${fmt(h)}\n; Bạn có thể dựng từ biên dạng Top/Front bên dưới bằng EXTRUDE / PRESSPULL`
+        title: `Tạo phôi hộp cơ sở (${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm)`,
+        command: 'BOX',
+        toolPath: 'Solid → Primitive → Box',
+        description: `Tạo phôi hộp kích thước Dài ${fmt(w)} mm × Rộng ${fmt(d)} mm × Cao ${fmt(h)} mm theo hệ trục Z-up của AutoCAD.`,
+        code: `_BOX ${pt3(0, -d, 0)} ${pt3(w, 0, h)}`
       });
     }
 
     if (includeOperations) {
+      const brepCylinders = extractBRep3DFeatures(replicadShape);
+      if (brepCylinders.length > 0) {
+        const cylCode = [];
+        for (const cyl of brepCylinders) {
+          const cAcad = toAcad3D(cyl.center);
+          const aAcad = [fmt(cyl.axis.x), fmt(-cyl.axis.z), fmt(cyl.axis.y)];
+          const endPt = [
+            fmt(cAcad[0] + aAcad[0] * cyl.height),
+            fmt(cAcad[1] + aAcad[1] * cyl.height),
+            fmt(cAcad[2] + aAcad[2] * cyl.height)
+          ];
+          cylCode.push(
+            `; ${cyl.isHole ? 'Lỗ khoan' : 'Trụ/Vòm'} R=${fmt(cyl.radius)} (Ø${fmt(cyl.radius * 2)}), dài ${fmt(cyl.height)}`,
+            `_CYLINDER ${cAcad.join(',')} ${fmt(cyl.radius)} _A ${endPt.join(',')}`,
+            cyl.isHole ? '_SUBTRACT' : '_UNION'
+          );
+        }
+        steps.push({
+          id: 'brep-cylinders',
+          title: `Cắt / Đắp ${brepCylinders.length} trụ tròn chuẩn B-Rep (CYLINDER)`,
+          command: 'CYLINDER + SUBTRACT / UNION',
+          toolPath: 'Solid → Primitive → Cylinder → Subtract / Union',
+          description: 'Các hình trụ và lỗ tròn được trích xuất chính xác từ mô hình B-Rep.',
+          code: cylCode.join('\n')
+        });
+      } else {
+        // Fallback từ hình chiếu Top/Front khi khối chỉ có lưới mesh (tạo các lỗ/vòm _CYLINDER + _SUBTRACT)
+        const cylFallback = [];
+        for (const c of projections?.top?.visibleCircles || []) {
+          cylFallback.push(
+            `; Lỗ đứng từ Top View: tâm (${fmt(c.cx)}, ${fmt(c.cy)}), R=${fmt(c.r)}`,
+            `_CYLINDER ${pt3(c.cx, c.cy - d, 0)} ${fmt(c.r)} _A ${pt3(c.cx, c.cy - d, h)}`,
+            '_SUBTRACT'
+          );
+        }
+        for (const c of projections?.front?.visibleCircles || []) {
+          cylFallback.push(
+            `; Lỗ ngang từ Front View: tâm (${fmt(c.cx)}, ${fmt(c.cy)}), R=${fmt(c.r)}`,
+            `_CYLINDER ${pt3(c.cx, 0, c.cy)} ${fmt(c.r)} _A ${pt3(c.cx, -d, c.cy)}`,
+            '_SUBTRACT'
+          );
+        }
+        if (cylFallback.length > 0) {
+          steps.push({
+            id: 'mesh-cylinders',
+            title: `Khoan các lỗ tròn phát hiện từ hình chiếu (CYLINDER + SUBTRACT)`,
+            command: 'CYLINDER + SUBTRACT',
+            toolPath: 'Solid → Primitive → Cylinder → Subtract',
+            description: 'Tạo các trụ tròn xuyên suốt theo lỗ tròn nhìn thấy trên hình chiếu và trừ khỏi phôi hộp.',
+            code: cylFallback.join('\n')
+          });
+        }
+      }
+
       const emitProfileCode = (viewData, planeSetupCmd) => {
         const lines = [planeSetupCmd];
         for (const l of viewData?.visible || []) {
@@ -604,10 +658,10 @@ export function generateAutoCAD3DGuide({
       if (projections?.top && ((projections.top.visible?.length || 0) + (projections.top.visibleCircles?.length || 0) + (projections.top.visibleArcs?.length || 0) > 0)) {
         steps.push({
           id: 'profile-top',
-          title: `Vẽ biên dạng mặt bằng (Top View) để EXTRUDE / PRESSPULL`,
+          title: `Biên dạng mặt bằng (Top View) để PRESSPULL / EXTRUDE`,
           command: 'LINE / CIRCLE / ARC + PRESSPULL',
           toolPath: 'Home → Draw → Line/Circle/Arc → Solid → Presspull',
-          description: 'Vẽ biên dạng hình chiếu bằng trên mặt phẳng XY (Z=0), sau đó dùng lệnh PRESSPULL hoặc REGION + EXTRUDE để kéo chiều cao từng phần đế/tai.',
+          description: 'Vẽ biên dạng hình chiếu bằng trên mặt phẳng XY (Z=0) để cắt gọt thêm phần đế/rãnh nếu cần.',
           code: emitProfileCode(projections.top, '_UCS _W')
         });
       }
@@ -615,37 +669,11 @@ export function generateAutoCAD3DGuide({
       if (projections?.front && ((projections.front.visible?.length || 0) + (projections.front.visibleCircles?.length || 0) + (projections.front.visibleArcs?.length || 0) > 0)) {
         steps.push({
           id: 'profile-front',
-          title: `Vẽ biên dạng mặt đứng (Front View) trên mặt XZ`,
+          title: `Biên dạng mặt đứng (Front View) trên mặt XZ`,
           command: 'UCS _X 90 + LINE / CIRCLE / ARC + EXTRUDE',
           toolPath: 'Coordinates → Rotate X 90° → Draw → Extrude',
-          description: 'Xoay hệ trục UCS quanh trục X 90° để vẽ biên dạng mặt đứng (vòm cung, gờ trên), sau đó dùng EXTRUDE kéo theo chiều sâu D và UNION với phần đế.',
+          description: 'Xoay hệ trục UCS quanh trục X 90° để vẽ biên dạng mặt đứng (vòm cung, vát xiên).',
           code: emitProfileCode(projections.front, '_UCS _W\n_UCS _X 90')
-        });
-      }
-
-      const brepCylinders = extractBRep3DFeatures(replicadShape);
-      if (brepCylinders.length > 0) {
-        const cylCode = [];
-        for (const cyl of brepCylinders) {
-          const cAcad = toAcad3D(cyl.center);
-          const aAcad = [fmt(cyl.axis.x), fmt(-cyl.axis.z), fmt(cyl.axis.y)];
-          const endPt = [
-            fmt(cAcad[0] + aAcad[0] * cyl.height),
-            fmt(cAcad[1] + aAcad[1] * cyl.height),
-            fmt(cAcad[2] + aAcad[2] * cyl.height)
-          ];
-          cylCode.push(
-            `; ${cyl.isHole ? 'Lỗ khoan' : 'Trụ/Vòm'} R=${fmt(cyl.radius)} (Ø${fmt(cyl.radius * 2)}), dài ${fmt(cyl.height)}`,
-            `_CYLINDER ${cAcad.join(',')} ${fmt(cyl.radius)} _A ${endPt.join(',')}`
-          );
-        }
-        steps.push({
-          id: 'brep-cylinders',
-          title: `Tạo ${brepCylinders.length} trụ tròn / lỗ khoan chuẩn B-Rep (CYLINDER)`,
-          command: 'CYLINDER + SUBTRACT / UNION',
-          toolPath: 'Solid → Primitive → Cylinder → Subtract / Union',
-          description: 'Các hình trụ và lỗ tròn được trích xuất chính xác từ mô hình B-Rep. Tạo các trụ này rồi dùng SUBTRACT (với lỗ) hoặc UNION (với trụ nổi).',
-          code: cylCode.join('\n')
         });
       }
     }

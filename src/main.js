@@ -1189,7 +1189,7 @@ async function runBottomCodeDock() {
     } else {
       const isAcad = isAutoCADScript(code);
       if (isAcad) {
-        const has3DCmd = /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE)\b/i.test(code);
+        const has3DCmd = /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE|UCS|VSCURRENT)\b/i.test(code) || /_-?VIEW\s+_SWISO/i.test(code);
         if (!has3DCmd) {
           throw new Error('Đang ở chế độ 3D — chỉ nhận code 3D (_BOX, _CYLINDER, _SUBTRACT, _UNION, _FILLETEDGE hoặc CAD Script).');
         }

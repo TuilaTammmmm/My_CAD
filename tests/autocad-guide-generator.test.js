@@ -6,6 +6,7 @@ import {
   generateAutoCAD3DGuide
 } from '../src/autocad-guide-generator.js';
 import { DXFExporter } from '../src/dxf-exporter.js';
+import { extractCirclesAndArcsFromLines } from '../src/curve-fitter.js';
 
 test('generateAutoCAD2DGuide generates sequential steps and true CIRCLE/ARC commands', () => {
   const guide = generateAutoCAD2DGuide({
@@ -102,4 +103,24 @@ test('generateAutoCAD3DGuide falls back to Top/Front profiles and B-Rep cylinder
   assert.ok(guide.steps.some((s) => s.id === 'profile-front'));
   assert.match(guide.scriptText, /_CIRCLE 20,36 10/);
   assert.match(guide.scriptText, /_UCS _X 90/);
+});
+
+test('extractCirclesAndArcsFromLines collapses segmented circle into 1 CIRCLE', () => {
+  const segs = [];
+  const N = 24;
+  const cx = 50, cy = 30, r = 10;
+  for (let i = 0; i < N; i++) {
+    const a1 = (i / N) * Math.PI * 2;
+    const a2 = ((i + 1) / N) * Math.PI * 2;
+    segs.push({
+      p1: { u: Number((cx + r * Math.cos(a1)).toFixed(3)), v: Number((cy + r * Math.sin(a1)).toFixed(3)) },
+      p2: { u: Number((cx + r * Math.cos(a2)).toFixed(3)), v: Number((cy + r * Math.sin(a2)).toFixed(3)) }
+    });
+  }
+  const res = extractCirclesAndArcsFromLines(segs);
+  assert.equal(res.lines.length, 0);
+  assert.equal(res.circles.length, 1);
+  assert.ok(Math.abs(res.circles[0].cx - cx) < 0.05);
+  assert.ok(Math.abs(res.circles[0].cy - cy) < 0.05);
+  assert.ok(Math.abs(res.circles[0].r - r) < 0.05);
 });

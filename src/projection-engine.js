@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isOCCTReady, replicad } from './occt-kernel.js';
+import { circleFrom3Points2D, extractCirclesAndArcsFromLines } from './curve-fitter.js';
 
 /**
  * ProjectionEngine
@@ -131,13 +132,22 @@ export class ProjectionEngine {
       }
     }
 
-    // 2. Gộp các đoạn thẳng cùng phương thành các cạnh hoàn chỉnh
+    // 2. Gộp các đoạn thẳng cùng phương thành các cạnh hoàn chỉnh, rồi nhận diện đường tròn / cung tròn
     const mergedVisible = this.mergeCollinear2DLines(visibleSegments);
     const mergedHidden = includeHidden ? this.mergeCollinear2DLines(hiddenSegments) : [];
 
+    const visExtracted = this._extractCirclesAndArcsFromLines(mergedVisible);
+    const hidExtracted = includeHidden
+      ? this._extractCirclesAndArcsFromLines(mergedHidden)
+      : { lines: [], circles: [], arcs: [] };
+
     return {
-      visible: mergedVisible,
-      hidden: mergedHidden
+      visible: visExtracted.lines,
+      hidden: hidExtracted.lines,
+      visibleCircles: visExtracted.circles,
+      visibleArcs: visExtracted.arcs,
+      hiddenCircles: hidExtracted.circles,
+      hiddenArcs: hidExtracted.arcs
     };
   }
 
@@ -339,20 +349,12 @@ export class ProjectionEngine {
     return result;
   }
 
+  _extractCirclesAndArcsFromLines(lines) {
+    return extractCirclesAndArcsFromLines(lines);
+  }
+
   _circleFrom3Points2D(p1, p2, p3) {
-    const ax = p1.u, ay = p1.v;
-    const bx = p2.u, by = p2.v;
-    const cx = p3.u, cy = p3.v;
-    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    if (Math.abs(d) < 1e-8) return null;
-    const a2 = ax * ax + ay * ay;
-    const b2 = bx * bx + by * by;
-    const c2 = cx * cx + cy * cy;
-    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
-    const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
-    const r = Math.hypot(ax - ux, ay - uy);
-    if (!Number.isFinite(r) || r < 1e-4) return null;
-    return { cx: ux, cy: uy, r };
+    return circleFrom3Points2D(p1, p2, p3);
   }
 
   _extractProjectedEntities(edges, offsetU, offsetV) {
@@ -441,8 +443,18 @@ export class ProjectionEngine {
       }
     }
 
+    const merged = this.mergeCollinear2DLines(lines);
+    if (fallbackEdges.length > 0) {
+      const fitted = this._extractCirclesAndArcsFromLines(merged);
+      return {
+        lines: fitted.lines,
+        circles: [...circles, ...fitted.circles],
+        arcs: [...arcs, ...fitted.arcs]
+      };
+    }
+
     return {
-      lines: this.mergeCollinear2DLines(lines),
+      lines: merged,
       circles,
       arcs
     };

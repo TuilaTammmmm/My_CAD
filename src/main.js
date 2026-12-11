@@ -594,11 +594,15 @@ document.getElementById('btn-export-autocad-2d')?.addEventListener('click', () =
 document.getElementById('btn-export-autocad-3d')?.addEventListener('click', () => {
   if (!currentBrush) return;
   const operations = history.slice(0, historyIndex + 1).map((h) => h?._cadOpMeta).filter(Boolean);
-  const hasBRep = Boolean(currentBrush._replicadShape || currentBrush.userData?.replicadShape);
+  const replicadShape = currentBrush._replicadShape || currentBrush.userData?.replicadShape || null;
+  const hasBRep = Boolean(replicadShape);
+  const projections = projectionEngine.generateProjections(currentBrush, { w: W, h: H, d: D }, { includeHidden: false });
   openAutoCADExportPage({
     mode: '3d',
     bounds: { w: W, h: H, d: D },
     operations,
+    replicadShape,
+    projections,
     hasBRep,
     onDownloadFile: async () => {
       try {

@@ -52,6 +52,7 @@ export function openAutoCADExportPage({
   summary = {},
   planeData = null,
   projections = null,
+  replicadShape = null,
   bounds = { w: 60, h: 40, d: 40 },
   operations = [],
   hasBRep = false,
@@ -87,10 +88,11 @@ export function openAutoCADExportPage({
         { key: 'includeTitleBlock', label: 'Khung tên A4 (297×210 mm)', checked: true, disabled: false }
       ];
     }
+    const realOpsCount = operations.filter((o) => o && o.type !== 'baseBox').length;
     return [
       { key: 'includeSetup', label: 'Thiết lập 3D Modeling & đơn vị (mm)', checked: true, disabled: false },
-      { key: 'includeBaseBox', label: `Tạo phôi hộp cơ sở (${bounds.w}×${bounds.d}×${bounds.h} mm)`, checked: true, disabled: false },
-      { key: 'includeOperations', label: `Các lệnh cắt / khoan lỗ / bo góc (${Math.max(0, operations.filter((o) => o && o.type !== 'baseBox').length)} bước)`, checked: true, disabled: false },
+      { key: 'includeBaseBox', label: `Khung bao / Phôi cơ sở (${bounds.w}×${bounds.d}×${bounds.h} mm)`, checked: true, disabled: false },
+      { key: 'includeOperations', label: realOpsCount > 0 ? `Các lệnh cắt / khoan lỗ / bo góc (${realOpsCount} bước)` : 'Biên dạng 2D (Top/Front) & các lỗ/trụ B-Rep', checked: true, disabled: false },
       { key: 'includeVisualStyle', label: 'Căn khung & bật lại bắt điểm OSNAP', checked: true, disabled: false }
     ];
   };
@@ -186,7 +188,7 @@ export function openAutoCADExportPage({
     } else if (mode === '3d-to-2d') {
       currentGuide = generateAutoCADMultiViewGuide(projections, opts);
     } else {
-      currentGuide = generateAutoCAD3DGuide({ bounds, operations, options: opts });
+      currentGuide = generateAutoCAD3DGuide({ bounds, operations, replicadShape, projections, options: opts });
     }
 
     const steps = currentGuide.steps || [];

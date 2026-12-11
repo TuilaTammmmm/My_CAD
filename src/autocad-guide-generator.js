@@ -318,10 +318,129 @@ export function generateAutoCADMultiViewGuide(views, options = {}) {
   };
 }
 
+function circleFrom3Points3D(p1, p2, p3) {
+  const ax = p1[0], ay = p1[1], az = p1[2];
+  const bx = p2[0], by = p2[1], bz = p2[2];
+  const cx = p3[0], cy = p3[1], cz = p3[2];
+  const ab = [bx - ax, by - ay, bz - az];
+  const ac = [cx - ax, cy - ay, cz - az];
+  const ab2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+  const ac2 = ac[0] * ac[0] + ac[1] * ac[1] + ac[2] * ac[2];
+  const cross = [
+    ab[1] * ac[2] - ab[2] * ac[1],
+    ab[2] * ac[0] - ab[0] * ac[2],
+    ab[0] * ac[1] - ab[1] * ac[0]
+  ];
+  const denom = 2 * (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
+  if (denom < 1e-8) return null;
+  const acCross = [
+    cross[1] * ab[2] - cross[2] * ab[1],
+    cross[2] * ab[0] - cross[0] * ab[2],
+    cross[0] * ab[1] - cross[1] * ab[0]
+  ];
+  const abCross = [
+    ac[1] * cross[2] - ac[2] * cross[1],
+    ac[2] * cross[0] - ac[0] * cross[2],
+    ac[0] * cross[1] - ac[1] * cross[0]
+  ];
+  const center = [
+    ax + (acCross[0] * ac2 + abCross[0] * ab2) / denom,
+    ay + (acCross[1] * ac2 + abCross[1] * ab2) / denom,
+    az + (acCross[2] * ac2 + abCross[2] * ab2) / denom
+  ];
+  const r = Math.hypot(center[0] - ax, center[1] - ay, center[2] - az);
+  const nLen = Math.hypot(cross[0], cross[1], cross[2]) || 1;
+  const axis = [cross[0] / nLen, cross[1] / nLen, cross[2] / nLen];
+  return { center, r, axis };
+}
+
+/**
+ * Phân tích các mặt trụ tròn (CYLINDER) trực tiếp từ khối B-Rep OpenCASCADE
+ * để sinh lệnh _CYLINDER + _SUBTRACT / _UNION chính xác cho cả file tải từ thư viện.
+ */
+export function extractBRep3DFeatures(replicadShape) {
+  if (!replicadShape || typeof replicadShape.faces !== 'object') return [];
+  const cylinders = [];
+  try {
+    for (const face of replicadShape.faces) {
+      if (face.geomType !== 'CYLINDER') continue;
+      const circleEdge = face.edges?.find((e) => e.geomType === 'CIRCLE');
+      if (!circleEdge) continue;
+      const p0 = circleEdge.pointAt(0);
+      const p1 = circleEdge.pointAt(1 / 3);
+      const p2 = circleEdge.pointAt(2 / 3);
+      const fit = circleFrom3Points3D(p0, p1, p2);
+      if (!fit || !Number.isFinite(fit.r) || fit.r < 0.05) continue;
+
+      const bb = face.boundingBox?.bounds;
+      if (!bb) continue;
+      const spanX = bb[1][0] - bb[0][0];
+      const spanY = bb[1][1] - bb[0][1];
+      const spanZ = bb[1][2] - bb[0][2];
+
+      // Xác định hướng trục chính và chiều cao mặt trụ
+      const ax = Math.abs(fit.axis[0]), ay = Math.abs(fit.axis[1]), az = Math.abs(fit.axis[2]);
+      let height = spanY;
+      let baseCenter = [...fit.center];
+      let axisDir = [...fit.axis];
+
+      if (ay >= ax && ay >= az) {
+        height = Math.max(0.5, spanY);
+        baseCenter[1] = bb[0][1];
+        axisDir = [0, 1, 0];
+      } else if (ax >= ay && ax >= az) {
+        height = Math.max(0.5, spanX);
+        baseCenter[0] = bb[0][0];
+        axisDir = [1, 0, 0];
+      } else {
+        height = Math.max(0.5, spanZ);
+        baseCenter[2] = bb[0][2];
+        axisDir = [0, 0, 1];
+      }
+
+      // Kiểm tra mặt lõm (lỗ khoan) hay mặt lồi (trụ đắp)
+      let isHole = false;
+      try {
+        const midPt = face.center;
+        const n = face.normalAt(midPt);
+        const toCenter = [
+          fit.center[0] - midPt[0],
+          fit.center[1] - midPt[1],
+          fit.center[2] - midPt[2]
+        ];
+        const dot = n[0] * toCenter[0] + n[1] * toCenter[1] + n[2] * toCenter[2];
+        isHole = dot > 0;
+      } catch {}
+
+      const key = `${fmt(baseCenter[0])}_${fmt(baseCenter[1])}_${fmt(baseCenter[2])}_${fmt(fit.r)}_${isHole ? 'H' : 'B'}`;
+      if (!cylinders.some((c) => c.key === key)) {
+        cylinders.push({
+          key,
+          center: { x: baseCenter[0], y: baseCenter[1], z: baseCenter[2] },
+          axis: { x: axisDir[0], y: axisDir[1], z: axisDir[2] },
+          radius: fit.r,
+          height,
+          isHole
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('extractBRep3DFeatures error:', err);
+  }
+  return cylinders;
+}
+
 /**
  * Sinh hướng dẫn & Script AutoCAD 3D (tạo 3DSOLID thật) từ lịch sử thao tác dựng hình
+ * hoặc phân tích trực tiếp từ khối B-Rep & 3 hình chiếu khi mở từ Thư viện/STEP.
  */
-export function generateAutoCAD3DGuide({ bounds = { w: 60, h: 40, d: 40 }, operations = [], options = {} } = {}) {
+export function generateAutoCAD3DGuide({
+  bounds = { w: 60, h: 40, d: 40 },
+  operations = [],
+  replicadShape = null,
+  projections = null,
+  options = {}
+} = {}) {
   const {
     includeSetup = true,
     includeBaseBox = true,
@@ -350,100 +469,183 @@ export function generateAutoCAD3DGuide({ bounds = { w: 60, h: 40, d: 40 }, opera
     });
   }
 
+  const realOps = operations.filter((op) => op && op.type !== 'baseBox');
   const baseOp = operations.find((op) => op?.type === 'baseBox');
   const bw = baseOp?.w ?? w;
   const bh = baseOp?.h ?? h;
   const bd = baseOp?.d ?? d;
 
-  if (includeBaseBox) {
-    steps.push({
-      id: 'basebox',
-      title: `Tạo phôi hình hộp cơ sở (${fmt(bw)} × ${fmt(bd)} × ${fmt(bh)} mm)`,
-      command: 'BOX',
-      toolPath: 'Solid → Primitive → Box',
-      description: `Dùng lệnh BOX vẽ khối chữ nhật từ gốc (0, -${fmt(bd)}, 0) đến (${fmt(bw)}, 0, ${fmt(bh)}) theo hệ trục Z-up của AutoCAD.`,
-      code: `_BOX ${pt3(0, -bd, 0)} ${pt3(bw, 0, bh)}`
-    });
-  }
+  // Nếu có lịch sử thao tác dựng hình trực tiếp
+  if (realOps.length > 0) {
+    if (includeBaseBox) {
+      steps.push({
+        id: 'basebox',
+        title: `Tạo phôi hình hộp cơ sở (${fmt(bw)} × ${fmt(bd)} × ${fmt(bh)} mm)`,
+        command: 'BOX',
+        toolPath: 'Solid → Primitive → Box',
+        description: `Dùng lệnh BOX vẽ khối chữ nhật từ gốc (0, -${fmt(bd)}, 0) đến (${fmt(bw)}, 0, ${fmt(bh)}) theo hệ trục Z-up của AutoCAD.`,
+        code: `_BOX ${pt3(0, -bd, 0)} ${pt3(bw, 0, bh)}`
+      });
+    }
 
-  if (includeOperations) {
-    let opIdx = 1;
-    for (const op of operations) {
-      if (!op || op.type === 'baseBox') continue;
+    if (includeOperations) {
+      let opIdx = 1;
+      for (const op of realOps) {
+        if (op.type === 'boxOp') {
+          const pMin = toAcad3D({ x: op.minX, y: op.minY, z: op.maxZ });
+          const pMax = toAcad3D({ x: op.maxX, y: op.maxY, z: op.minZ });
+          const boolCmd = op.op === 'add' ? '_UNION' : '_SUBTRACT';
+          const verb = op.op === 'add' ? 'Gộp thêm khối hộp (UNION)' : 'Cắt bỏ khối hộp (SUBTRACT)';
+          steps.push({
+            id: `op-${opIdx++}`,
+            title: `${verb}`,
+            command: `BOX + ${op.op === 'add' ? 'UNION' : 'SUBTRACT'}`,
+            toolPath: `Solid → Boolean → ${op.op === 'add' ? 'Union' : 'Subtract'}`,
+            description: `Tạo khối hộp phụ từ (${pMin.join(', ')}) đến (${pMax.join(', ')}), sau đó chọn phôi chính và dùng lệnh ${boolCmd.slice(1)}.`,
+            code: [
+              `_BOX ${pMin.join(',')} ${pMax.join(',')}`,
+              op.op === 'add'
+                ? '_UNION _ALL '
+                : '; Chọn khối phôi gốc trước, Enter, rồi chọn khối hộp vừa tạo để trừ:\n_SUBTRACT'
+            ].join('\n')
+          });
+        } else if (op.type === 'holeOp') {
+          const cAcad = toAcad3D(op.center);
+          const n = op.normal || { x: 0, y: 1, z: 0 };
+          const nAcad = [fmt(n.x), fmt(-n.z), fmt(n.y)];
+          const len = op.isThrough ? Math.max(bw, bh, bd) * 2 : (op.depth || 10);
+          const isAdd = op.op === 'add';
+          const axisEnd = [
+            fmt(cAcad[0] + (isAdd ? 1 : -1) * nAcad[0] * len),
+            fmt(cAcad[1] + (isAdd ? 1 : -1) * nAcad[1] * len),
+            fmt(cAcad[2] + (isAdd ? 1 : -1) * nAcad[2] * len)
+          ];
+          steps.push({
+            id: `op-${opIdx++}`,
+            title: `${isAdd ? 'Đắp trụ tròn' : 'Khoan lỗ tròn'} R=${fmt(op.radius)} (Ø${fmt(op.radius * 2)})`,
+            command: `CYLINDER + ${isAdd ? 'UNION' : 'SUBTRACT'}`,
+            toolPath: `Solid → Primitive → Cylinder → ${isAdd ? 'Union' : 'Subtract'}`,
+            description: `Dùng lệnh CYLINDER với tùy chọn Axis endpoint (_A) để tạo hình trụ tròn thật tâm (${cAcad.join(', ')}), bán kính R=${fmt(op.radius)} mm, rồi ${isAdd ? 'UNION' : 'SUBTRACT'} với khối chính.`,
+            code: [
+              `_CYLINDER ${cAcad.join(',')} ${fmt(op.radius)} _A ${axisEnd.join(',')}`,
+              isAdd
+                ? '_UNION _ALL '
+                : '; Chọn khối phôi gốc, Enter, rồi chọn hình trụ vừa tạo:\n_SUBTRACT'
+            ].join('\n')
+          });
+        } else if (op.type === 'filletOp') {
+          const mid = toAcad3D({
+            x: (op.edgeStart.x + op.edgeEnd.x) / 2,
+            y: (op.edgeStart.y + op.edgeEnd.y) / 2,
+            z: (op.edgeStart.z + op.edgeEnd.z) / 2
+          });
+          steps.push({
+            id: `op-${opIdx++}`,
+            title: `Bo tròn cạnh R=${fmt(op.radius)} mm`,
+            command: 'FILLETEDGE',
+            toolPath: 'Solid → Solid Editing → Fillet Edge',
+            description: `Gọi lệnh FILLETEDGE, nhập bán kính _R = ${fmt(op.radius)} rồi click vào cạnh gần tọa độ (${mid.join(', ')}).`,
+            code: `_FILLETEDGE _R ${fmt(op.radius)} ${mid.join(',')} `
+          });
+        } else if (op.type === 'slantOp' || op.type === 'plane3PtOp' || op.type === 'cornerOp' || op.type === 'corner3DOp') {
+          steps.push({
+            id: `op-${opIdx++}`,
+            title: 'Cắt vát nghiêng mặt phẳng (SLICE / CHAMFEREDGE)',
+            command: 'SLICE',
+            toolPath: 'Home → Solid Editing → Slice (3points)',
+            description: 'Dùng lệnh SLICE → chọn khối → chọn chế độ 3points (3 điểm trên mặt vát) và giữ lại phần khối cần thiết.',
+            code: '; Chọn khối cần vát, chọn 3 điểm trên mặt cắt:\n_SLICE _L  _3'
+          });
+        } else if (op.type === 'vGrooveOp') {
+          steps.push({
+            id: `op-${opIdx++}`,
+            title: 'Cắt rãnh chữ V (PLINE + EXTRUDE + SUBTRACT)',
+            command: 'PLINE / EXTRUDE / SUBTRACT',
+            toolPath: 'Home → Draw → Polyline → Extrude → Subtract',
+            description: 'Vẽ tiết diện tam giác khép kín bằng PLINE trên mặt phẳng tương ứng, dùng EXTRUDE kéo xuyên chiều dày rồi SUBTRACT khỏi phôi.',
+            code: `; Mặt phẳng ${op.planeType}: vẽ tam giác đỉnh (${fmt(op.apex?.u)}, ${fmt(op.apex?.v)}) -> (${fmt(op.base1?.u)}, ${fmt(op.base1?.v)}) -> (${fmt(op.base2?.u)}, ${fmt(op.base2?.v)})\n_PLINE ${fmt(op.apex?.u)},${fmt(op.apex?.v)} ${fmt(op.base1?.u)},${fmt(op.base1?.v)} ${fmt(op.base2?.u)},${fmt(op.base2?.v)} _C\n_EXTRUDE _L  ${fmt(Math.abs((op.depthMax ?? 0) - (op.depthMin ?? 0)))}\n_SUBTRACT`
+          });
+        }
+      }
+    }
+  } else {
+    // Khối được mở từ Thư viện chung / STEP / Script: phân tích trực tiếp B-Rep & hình chiếu
+    if (includeBaseBox) {
+      steps.push({
+        id: 'base-frame',
+        title: `Khung bao kích thước tổng thể (${fmt(w)} × ${fmt(d)} × ${fmt(h)} mm)`,
+        command: 'BOX (hoặc REGION + EXTRUDE)',
+        toolPath: 'Solid → Primitive → Box / Extrude',
+        description: `Kích thước bao ngoài của chi tiết là Dài ${fmt(w)} mm × Rộng ${fmt(d)} mm × Cao ${fmt(h)} mm. Dưới đây là đầy đủ biên dạng 2D chiếu và các trụ/lỗ B-Rep để dựng lại khối đặc 3DSOLID trong AutoCAD.`,
+        code: `; Kích thước bao: W=${fmt(w)}, D=${fmt(d)}, H=${fmt(h)}\n; Bạn có thể dựng từ biên dạng Top/Front bên dưới bằng EXTRUDE / PRESSPULL`
+      });
+    }
 
-      if (op.type === 'boxOp') {
-        const pMin = toAcad3D({ x: op.minX, y: op.minY, z: op.maxZ });
-        const pMax = toAcad3D({ x: op.maxX, y: op.maxY, z: op.minZ });
-        const boolCmd = op.op === 'add' ? '_UNION' : '_SUBTRACT';
-        const verb = op.op === 'add' ? 'Gộp thêm khối hộp (UNION)' : 'Cắt bỏ khối hộp (SUBTRACT)';
+    if (includeOperations) {
+      const emitProfileCode = (viewData, planeSetupCmd) => {
+        const lines = [planeSetupCmd];
+        for (const l of viewData?.visible || []) {
+          lines.push(`_LINE ${pt2(l.p1.u, l.p1.v)} ${pt2(l.p2.u, l.p2.v)} `);
+        }
+        for (const c of viewData?.visibleCircles || []) {
+          lines.push(`_CIRCLE ${pt2(c.cx, c.cy)} ${fmt(c.r)}`);
+        }
+        for (const a of viewData?.visibleArcs || []) {
+          const sx = a.cx + a.r * Math.cos(a.startAngle);
+          const sy = a.cy + a.r * Math.sin(a.startAngle);
+          const ex = a.cx + a.r * Math.cos(a.endAngle);
+          const ey = a.cy + a.r * Math.sin(a.endAngle);
+          lines.push(`_ARC _C ${pt2(a.cx, a.cy)} ${pt2(sx, sy)} ${pt2(ex, ey)}`);
+        }
+        lines.push('_UCS _W');
+        return lines.join('\n');
+      };
+
+      if (projections?.top && ((projections.top.visible?.length || 0) + (projections.top.visibleCircles?.length || 0) + (projections.top.visibleArcs?.length || 0) > 0)) {
         steps.push({
-          id: `op-${opIdx++}`,
-          title: `${verb}`,
-          command: `BOX + ${op.op === 'add' ? 'UNION' : 'SUBTRACT'}`,
-          toolPath: `Solid → Boolean → ${op.op === 'add' ? 'Union' : 'Subtract'}`,
-          description: `Tạo khối hộp phụ từ (${pMin.join(', ')}) đến (${pMax.join(', ')}), sau đó chọn phôi chính và dùng lệnh ${boolCmd.slice(1)}.`,
-          code: [
-            `_BOX ${pMin.join(',')} ${pMax.join(',')}`,
-            op.op === 'add'
-              ? '_UNION _ALL '
-              : '; Chọn khối phôi gốc trước, Enter, rồi chọn khối hộp vừa tạo để trừ:\n_SUBTRACT'
-          ].join('\n')
+          id: 'profile-top',
+          title: `Vẽ biên dạng mặt bằng (Top View) để EXTRUDE / PRESSPULL`,
+          command: 'LINE / CIRCLE / ARC + PRESSPULL',
+          toolPath: 'Home → Draw → Line/Circle/Arc → Solid → Presspull',
+          description: 'Vẽ biên dạng hình chiếu bằng trên mặt phẳng XY (Z=0), sau đó dùng lệnh PRESSPULL hoặc REGION + EXTRUDE để kéo chiều cao từng phần đế/tai.',
+          code: emitProfileCode(projections.top, '_UCS _W')
         });
-      } else if (op.type === 'holeOp') {
-        const cAcad = toAcad3D(op.center);
-        const n = op.normal || { x: 0, y: 1, z: 0 };
-        const nAcad = [fmt(n.x), fmt(-n.z), fmt(n.y)];
-        const len = op.isThrough ? Math.max(bw, bh, bd) * 2 : (op.depth || 10);
-        const isAdd = op.op === 'add';
-        const axisEnd = [
-          fmt(cAcad[0] + (isAdd ? 1 : -1) * nAcad[0] * len),
-          fmt(cAcad[1] + (isAdd ? 1 : -1) * nAcad[1] * len),
-          fmt(cAcad[2] + (isAdd ? 1 : -1) * nAcad[2] * len)
-        ];
+      }
+
+      if (projections?.front && ((projections.front.visible?.length || 0) + (projections.front.visibleCircles?.length || 0) + (projections.front.visibleArcs?.length || 0) > 0)) {
         steps.push({
-          id: `op-${opIdx++}`,
-          title: `${isAdd ? 'Đắp trụ tròn' : 'Khoan lỗ tròn'} R=${fmt(op.radius)} (Ø${fmt(op.radius * 2)})`,
-          command: `CYLINDER + ${isAdd ? 'UNION' : 'SUBTRACT'}`,
-          toolPath: `Solid → Primitive → Cylinder → ${isAdd ? 'Union' : 'Subtract'}`,
-          description: `Dùng lệnh CYLINDER với tùy chọn Axis endpoint (_A) để tạo hình trụ tròn thật tâm (${cAcad.join(', ')}), bán kính R=${fmt(op.radius)} mm, rồi ${isAdd ? 'UNION' : 'SUBTRACT'} với khối chính.`,
-          code: [
-            `_CYLINDER ${cAcad.join(',')} ${fmt(op.radius)} _A ${axisEnd.join(',')}`,
-            isAdd
-              ? '_UNION _ALL '
-              : '; Chọn khối phôi gốc, Enter, rồi chọn hình trụ vừa tạo:\n_SUBTRACT'
-          ].join('\n')
+          id: 'profile-front',
+          title: `Vẽ biên dạng mặt đứng (Front View) trên mặt XZ`,
+          command: 'UCS _X 90 + LINE / CIRCLE / ARC + EXTRUDE',
+          toolPath: 'Coordinates → Rotate X 90° → Draw → Extrude',
+          description: 'Xoay hệ trục UCS quanh trục X 90° để vẽ biên dạng mặt đứng (vòm cung, gờ trên), sau đó dùng EXTRUDE kéo theo chiều sâu D và UNION với phần đế.',
+          code: emitProfileCode(projections.front, '_UCS _W\n_UCS _X 90')
         });
-      } else if (op.type === 'filletOp') {
-        const mid = toAcad3D({
-          x: (op.edgeStart.x + op.edgeEnd.x) / 2,
-          y: (op.edgeStart.y + op.edgeEnd.y) / 2,
-          z: (op.edgeStart.z + op.edgeEnd.z) / 2
-        });
+      }
+
+      const brepCylinders = extractBRep3DFeatures(replicadShape);
+      if (brepCylinders.length > 0) {
+        const cylCode = [];
+        for (const cyl of brepCylinders) {
+          const cAcad = toAcad3D(cyl.center);
+          const aAcad = [fmt(cyl.axis.x), fmt(-cyl.axis.z), fmt(cyl.axis.y)];
+          const endPt = [
+            fmt(cAcad[0] + aAcad[0] * cyl.height),
+            fmt(cAcad[1] + aAcad[1] * cyl.height),
+            fmt(cAcad[2] + aAcad[2] * cyl.height)
+          ];
+          cylCode.push(
+            `; ${cyl.isHole ? 'Lỗ khoan' : 'Trụ/Vòm'} R=${fmt(cyl.radius)} (Ø${fmt(cyl.radius * 2)}), dài ${fmt(cyl.height)}`,
+            `_CYLINDER ${cAcad.join(',')} ${fmt(cyl.radius)} _A ${endPt.join(',')}`
+          );
+        }
         steps.push({
-          id: `op-${opIdx++}`,
-          title: `Bo tròn cạnh R=${fmt(op.radius)} mm`,
-          command: 'FILLETEDGE',
-          toolPath: 'Solid → Solid Editing → Fillet Edge',
-          description: `Gọi lệnh FILLETEDGE, nhập bán kính _R = ${fmt(op.radius)} rồi click vào cạnh gần tọa độ (${mid.join(', ')}).`,
-          code: `_FILLETEDGE _R ${fmt(op.radius)} ${mid.join(',')} `
-        });
-      } else if (op.type === 'slantOp' || op.type === 'plane3PtOp' || op.type === 'cornerOp' || op.type === 'corner3DOp') {
-        steps.push({
-          id: `op-${opIdx++}`,
-          title: 'Cắt vát nghiêng mặt phẳng (SLICE / CHAMFEREDGE)',
-          command: 'SLICE',
-          toolPath: 'Home → Solid Editing → Slice (3points)',
-          description: 'Dùng lệnh SLICE → chọn khối → chọn chế độ 3points (3 điểm trên mặt vát) và giữ lại phần khối cần thiết.',
-          code: '; Chọn khối cần vát, chọn 3 điểm trên mặt cắt:\n_SLICE _L  _3'
-        });
-      } else if (op.type === 'vGrooveOp') {
-        steps.push({
-          id: `op-${opIdx++}`,
-          title: 'Cắt rãnh chữ V (PLINE + EXTRUDE + SUBTRACT)',
-          command: 'PLINE / EXTRUDE / SUBTRACT',
-          toolPath: 'Home → Draw → Polyline → Extrude → Subtract',
-          description: 'Vẽ tiết diện tam giác khép kín bằng PLINE trên mặt phẳng tương ứng, dùng EXTRUDE kéo xuyên chiều dày rồi SUBTRACT khỏi phôi.',
-          code: `; Mặt phẳng ${op.planeType}: vẽ tam giác đỉnh (${fmt(op.apex?.u)}, ${fmt(op.apex?.v)}) -> (${fmt(op.base1?.u)}, ${fmt(op.base1?.v)}) -> (${fmt(op.base2?.u)}, ${fmt(op.base2?.v)})\n_PLINE ${fmt(op.apex?.u)},${fmt(op.apex?.v)} ${fmt(op.base1?.u)},${fmt(op.base1?.v)} ${fmt(op.base2?.u)},${fmt(op.base2?.v)} _C\n_EXTRUDE _L  ${fmt(Math.abs((op.depthMax ?? 0) - (op.depthMin ?? 0)))}\n_SUBTRACT`
+          id: 'brep-cylinders',
+          title: `Tạo ${brepCylinders.length} trụ tròn / lỗ khoan chuẩn B-Rep (CYLINDER)`,
+          command: 'CYLINDER + SUBTRACT / UNION',
+          toolPath: 'Solid → Primitive → Cylinder → Subtract / Union',
+          description: 'Các hình trụ và lỗ tròn được trích xuất chính xác từ mô hình B-Rep. Tạo các trụ này rồi dùng SUBTRACT (với lỗ) hoặc UNION (với trụ nổi).',
+          code: cylCode.join('\n')
         });
       }
     }

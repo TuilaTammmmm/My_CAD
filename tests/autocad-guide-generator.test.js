@@ -79,3 +79,27 @@ test('DXFExporter.buildMultiViewDXFString emits native CIRCLE and ARC entities',
   assert.match(dxf, /\bCIRCLE\b/);
   assert.match(dxf, /\bARC\b/);
 });
+
+test('generateAutoCAD3DGuide falls back to Top/Front profiles and B-Rep cylinders when operations history is empty', () => {
+  const guide = generateAutoCAD3DGuide({
+    bounds: { w: 152, h: 62, d: 72 },
+    operations: [],
+    projections: {
+      top: {
+        visible: [{ p1: { u: 0, v: 0 }, p2: { u: 152, v: 0 } }],
+        visibleCircles: [{ cx: 20, cy: 36, r: 10 }],
+        visibleArcs: []
+      },
+      front: {
+        visible: [{ p1: { u: 0, v: 0 }, p2: { u: 152, v: 0 } }],
+        visibleCircles: [{ cx: 76, cy: 25, r: 18 }],
+        visibleArcs: []
+      }
+    }
+  });
+
+  assert.ok(guide.steps.some((s) => s.id === 'profile-top'));
+  assert.ok(guide.steps.some((s) => s.id === 'profile-front'));
+  assert.match(guide.scriptText, /_CIRCLE 20,36 10/);
+  assert.match(guide.scriptText, /_UCS _X 90/);
+});

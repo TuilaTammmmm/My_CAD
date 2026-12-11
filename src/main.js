@@ -1075,6 +1075,7 @@ document.querySelectorAll('.btn-snippet').forEach(btn => {
 
 // --- THANH CODE Ở DƯỚI GIỮA MÀN HÌNH (CHẾ ĐỘ NÀO CODE CHẾ ĐỘ ĐÓ) ---
 const bottomCodeDock = document.getElementById('bottom-code-dock');
+const bottomCodeHeader = document.getElementById('bottom-code-header');
 const bottomCodeTitle = document.getElementById('bottom-code-title');
 const bottomCodeToggle = document.getElementById('bottom-code-toggle');
 const bottomCodeResizer = document.getElementById('bottom-code-resizer');
@@ -1110,11 +1111,14 @@ function syncBottomCodeDockMode() {
   }
 }
 
-bottomCodeToggle?.addEventListener('click', () => {
+const toggleBottomCodeDock = () => {
   if (!bottomCodeDock) return;
   const collapsed = bottomCodeDock.classList.toggle('is-collapsed');
+  document.body.classList.toggle('code-dock-open', !collapsed);
   if (bottomCodeToggle) bottomCodeToggle.textContent = collapsed ? '▴' : '▾';
-});
+};
+
+bottomCodeHeader?.addEventListener('click', toggleBottomCodeDock);
 
 bottomCodeDirBtn?.addEventListener('click', () => {
   if (appMode === '2d') {

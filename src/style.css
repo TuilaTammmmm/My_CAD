@@ -3203,8 +3203,8 @@ kbd {
   left: 50%;
   transform: translateX(-50%);
   z-index: 45;
-  width: min(640px, calc(100vw - 560px));
-  min-width: 320px;
+  width: min(560px, calc(100vw - 560px));
+  min-width: 300px;
   background: rgba(22, 25, 32, 0.94);
   backdrop-filter: blur(10px);
   border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.16));
@@ -3213,6 +3213,13 @@ kbd {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+body.code-dock-open .hud-helper,
+body.code-dock-open .cad2d-hint {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 .bottom-code-dock.is-collapsed {
@@ -3252,7 +3259,9 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 12px 6px 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+  user-select: none;
 }
 
 .bottom-code-title {
@@ -3301,8 +3310,8 @@ kbd {
 
 .bottom-code-input {
   flex: 1;
-  min-height: 44px;
-  height: 64px;
+  min-height: 38px;
+  height: 38px;
   max-height: 360px;
   resize: none;
   background: #0d0f14;

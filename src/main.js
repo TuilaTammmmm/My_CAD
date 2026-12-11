@@ -7,7 +7,7 @@ import { CutterPreview } from './preview.js';
 import { InteractivePicker } from './picker.js';
 import { DXFExporter } from './dxf-exporter.js';
 import { exportAutoCAD3D } from './autocad-3d-exporter.js';
-import { openAutoCADExportModal } from './autocad-export-modal.js';
+import { openAutoCADExportPage } from './autocad-export-page.js';
 import { ProjectionEngine } from './projection-engine.js';
 import { CAD2DEditor } from './cad2d-editor.js';
 import { InspectionTool } from './measure-tool.js';
@@ -119,6 +119,7 @@ function saveHistory(brush) {
   clone.geometry = brush.geometry.clone();
   clone._replicadShape = brush._replicadShape || null;
   clone._occtEdges = brush._occtEdges ? brush._occtEdges.clone() : null;
+  clone._cadOpMeta = brush._cadOpMeta || null;
   history.push(clone);
   historyIndex = history.length - 1;
   updateHistoryButtons();
@@ -575,32 +576,39 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Export AutoCAD 2D (3 hình chiếu vuông góc từ khối 3D)
+// Export AutoCAD 2D (mở trang riêng: chọn thành phần + xem code AutoCAD + tải DXF/SCR)
 document.getElementById('btn-export-autocad-2d')?.addEventListener('click', () => {
   if (!currentBrush) return;
   const proj = projectionEngine.generateProjections(currentBrush, { w: W, h: H, d: D }, { includeHidden: true });
-  openAutoCADExportModal({
+  openAutoCADExportPage({
     mode: '3d-to-2d',
-    onConfirm: (opts) => {
+    projections: proj,
+    bounds: { w: W, h: H, d: D },
+    onDownloadFile: (opts) => {
       DXFExporter.downloadMultiViewDXF(proj, `autocad_2d_${W}x${H}x${D}.dxf`, opts);
     }
   });
 });
 
-// Export AutoCAD 3D (.STEP 3DSOLID ưu tiên giữ hình tròn thật, fallback .DXF 3DFACE)
-document.getElementById('btn-export-autocad-3d')?.addEventListener('click', async () => {
+// Export AutoCAD 3D (mở trang riêng: hướng dẫn từng bước 3DSOLID + code SCR + tải .STP/.DXF)
+document.getElementById('btn-export-autocad-3d')?.addEventListener('click', () => {
   if (!currentBrush) return;
-  try {
-    const res = await exportAutoCAD3D(currentBrush, `autocad_3d_${W}x${H}x${D}`);
-    if (res.fallback) {
-      alert(`Đã xuất ${res.filename} dạng lưới 3DFACE (do khối hiện tại không có dữ liệu B-Rep/OpenCascade). Mở trực tiếp trong AutoCAD bằng lệnh OPEN.`);
-    } else {
-      alert(`Đã xuất ${res.filename} chuẩn STEP (tỉ lệ 1:1 mm, giữ nguyên hình tròn thật). Trong AutoCAD, dùng lệnh IMPORT để nhập thành khối 3DSOLID chỉnh sửa được.`);
+  const operations = history.slice(0, historyIndex + 1).map((h) => h?._cadOpMeta).filter(Boolean);
+  const hasBRep = Boolean(currentBrush._replicadShape || currentBrush.userData?.replicadShape);
+  openAutoCADExportPage({
+    mode: '3d',
+    bounds: { w: W, h: H, d: D },
+    operations,
+    hasBRep,
+    onDownloadFile: async () => {
+      try {
+        await exportAutoCAD3D(currentBrush, `autocad_3d_${W}x${H}x${D}`);
+      } catch (err) {
+        console.error('Lỗi xuất AutoCAD 3D:', err);
+        alert('Không thể xuất file AutoCAD 3D: ' + err.message);
+      }
     }
-  } catch (err) {
-    console.error('Lỗi xuất AutoCAD 3D:', err);
-    alert('Không thể xuất file AutoCAD 3D: ' + err.message);
-  }
+  });
 });
 
 // Technical Views
@@ -954,13 +962,16 @@ document.getElementById('btn-2d-export-png')?.addEventListener('click', () => {
   cad2dEditor.exportPNG();
 });
 
-// Nút xuất file AutoCAD (.DXF) — hỏi chọn thành phần đang có trên mặt phẳng 2D
+// Nút xuất file AutoCAD (.DXF) — mở trang riêng chọn thành phần + xem code AutoCAD từng bước
 document.getElementById('btn-2d-export-dxf')?.addEventListener('click', () => {
   const summary = cad2dEditor.getExportSummary();
-  openAutoCADExportModal({
+  const planeData = cad2dEditor.getExportData();
+  openAutoCADExportPage({
     mode: '2d',
     summary,
-    onConfirm: (opts) => {
+    planeData,
+    bounds: cad2dEditor.bounds,
+    onDownloadFile: (opts) => {
       cad2dEditor.exportDXF(opts);
     }
   });

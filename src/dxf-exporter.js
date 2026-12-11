@@ -296,6 +296,19 @@ export class DXFExporter {
         minV = Math.min(minV, l.p1.v, l.p2.v);
         maxV = Math.max(maxV, l.p1.v, l.p2.v);
       }
+      const curves = [
+        ...(viewData?.visibleCircles || []),
+        ...(viewData?.hiddenCircles || []),
+        ...(viewData?.visibleArcs || []),
+        ...(viewData?.hiddenArcs || [])
+      ];
+      for (const c of curves) {
+        if (!c) continue;
+        minU = Math.min(minU, c.cx - c.r);
+        maxU = Math.max(maxU, c.cx + c.r);
+        minV = Math.min(minV, c.cy - c.r);
+        maxV = Math.max(maxV, c.cy + c.r);
+      }
       if (!Number.isFinite(minU)) {
         return { minU: 0, minV: 0, maxU: fallbackW, maxV: fallbackH };
       }
@@ -326,7 +339,7 @@ export class DXFExporter {
 
     out.push('0', 'SECTION', '2', 'ENTITIES');
     const writers = this._createEntityWriters(out);
-    const { addLine, addText } = writers;
+    const { addLine, addCircle, addArc, addText } = writers;
 
     const contentBox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
     const expandBox = (x, y) => {
@@ -334,6 +347,18 @@ export class DXFExporter {
       if (y < contentBox.minY) contentBox.minY = y;
       if (x > contentBox.maxX) contentBox.maxX = x;
       if (y > contentBox.maxY) contentBox.maxY = y;
+    };
+
+    const emitArcList = (layer, arcList, origin) => {
+      for (const a of arcList || []) {
+        let deg1 = (a.startAngle * 180 / Math.PI) % 360;
+        if (deg1 < 0) deg1 += 360;
+        let deg2 = (a.endAngle * 180 / Math.PI) % 360;
+        if (deg2 < 0) deg2 += 360;
+        const cx = origin.x + a.cx * scale, cy = origin.y + a.cy * scale, r = a.r * scale;
+        addArc(layer, cx, cy, r, deg1, deg2);
+        expandBox(cx - r, cy - r); expandBox(cx + r, cy + r);
+      }
     };
 
     const emitView = (viewData, origin, ext, label) => {
@@ -351,6 +376,12 @@ export class DXFExporter {
           addLine('NET_THAY', x1, y1, x2, y2);
           expandBox(x1, y1); expandBox(x2, y2);
         }
+        for (const c of viewData.visibleCircles || []) {
+          const cx = origin.x + c.cx * scale, cy = origin.y + c.cy * scale, r = c.r * scale;
+          addCircle('NET_THAY', cx, cy, r);
+          expandBox(cx - r, cy - r); expandBox(cx + r, cy + r);
+        }
+        emitArcList('NET_THAY', viewData.visibleArcs, origin);
       }
       if (includeHidden) {
         for (const line of viewData.hidden || []) {
@@ -359,6 +390,12 @@ export class DXFExporter {
           addLine('NET_KHUAT', x1, y1, x2, y2);
           expandBox(x1, y1); expandBox(x2, y2);
         }
+        for (const c of viewData.hiddenCircles || []) {
+          const cx = origin.x + c.cx * scale, cy = origin.y + c.cy * scale, r = c.r * scale;
+          addCircle('NET_KHUAT', cx, cy, r);
+          expandBox(cx - r, cy - r); expandBox(cx + r, cy + r);
+        }
+        emitArcList('NET_KHUAT', viewData.hiddenArcs, origin);
       }
     };
 

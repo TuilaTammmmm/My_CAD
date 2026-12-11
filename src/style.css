@@ -2880,3 +2880,316 @@ kbd {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* =========================================================
+   TRANG XUẤT & HƯỚNG DẪN AUTOCAD RIÊNG (FULL-PAGE)
+   ========================================================= */
+.autocad-export-page {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: none;
+  flex-direction: column;
+  background: var(--p-bg, #0f1115);
+  color: var(--p-ink, #f1f5f9);
+}
+
+.acad-page-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  background: var(--p-surface-1, #161920);
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  flex-shrink: 0;
+}
+
+.acad-back-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.16));
+  background: var(--p-surface-2, #1e232d);
+  color: var(--p-ink, #f1f5f9);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.acad-back-btn:hover {
+  background: var(--p-surface-3, #272d3a);
+}
+
+.acad-page-title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.acad-page-title span {
+  font-size: 12px;
+  color: var(--p-muted, #94a3b8);
+}
+
+.acad-page-body {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 20px;
+  padding: 20px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.acad-page-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.acad-status {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.acad-status-ok {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+
+.acad-status-warn {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+.acad-panel-card {
+  background: var(--p-surface-1, #161920);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.acad-panel-card h3 {
+  margin: 0 0 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.acad-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acad-check-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.acad-check-item.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.acad-check-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--p-accent, #a3e635);
+}
+
+.acad-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acad-btn {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  text-align: center;
+}
+
+.acad-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.acad-btn-primary {
+  background: var(--p-accent, #a3e635);
+  color: var(--p-accent-ink, #111827);
+}
+
+.acad-btn-secondary {
+  background: #38bdf8;
+  color: #082f49;
+}
+
+.acad-btn-ghost {
+  background: var(--p-surface-2, #1e232d);
+  color: var(--p-ink, #f1f5f9);
+  border-color: var(--line-strong, rgba(255, 255, 255, 0.15));
+}
+
+.acad-hint {
+  margin: 12px 0 0 0;
+  font-size: 12px;
+  color: var(--p-muted, #94a3b8);
+  line-height: 1.5;
+}
+
+.acad-page-main {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--p-surface-1, #161920);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 10px;
+}
+
+.acad-steps-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+}
+
+.acad-steps-header h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.acad-step-count {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+}
+
+.acad-steps-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.acad-step-card {
+  background: var(--p-bg, #0f1115);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.acad-step-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.acad-step-badge {
+  background: var(--p-accent, #a3e635);
+  color: #111827;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.acad-step-meta {
+  flex: 1;
+}
+
+.acad-step-meta h4 {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+}
+
+.acad-step-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.acad-pill {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.acad-pill-muted {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.acad-copy-step-btn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong, rgba(255, 255, 255, 0.16));
+  background: var(--p-surface-2, #1e232d);
+  color: var(--p-ink, #f1f5f9);
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.acad-step-desc {
+  margin: 10px 0;
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.acad-code-block {
+  margin: 0;
+  padding: 10px 12px;
+  background: #090b0f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #e2e8f0;
+  overflow-x: auto;
+  max-height: 220px;
+  line-height: 1.45;
+}
+
+.acad-empty {
+  padding: 32px;
+  text-align: center;
+  color: var(--p-muted, #94a3b8);
+}
+
+@media (max-width: 900px) {
+  .acad-page-body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .acad-page-main {
+    overflow: visible;
+  }
+  .acad-steps-list {
+    overflow: visible;
+  }
+}

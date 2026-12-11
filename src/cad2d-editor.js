@@ -607,23 +607,48 @@ export class CAD2DEditor {
 
     this.elements = [];
 
+    const pushViewGeometry = (viewData, viewKey, offU = 0, offV = 0) => {
+      if (!viewData) return;
+      for (const line of viewData.visible || []) {
+        this.elements.push({
+          type: 'line',
+          style: 'visible',
+          view: viewKey,
+          p1: { u: line.p1.u + offU, v: line.p1.v + offV },
+          p2: { u: line.p2.u + offU, v: line.p2.v + offV }
+        });
+      }
+      for (const c of viewData.visibleCircles || []) {
+        this.elements.push({
+          type: 'circle',
+          style: 'visible',
+          view: viewKey,
+          cx: c.cx + offU,
+          cy: c.cy + offV,
+          r: c.r
+        });
+      }
+      for (const a of viewData.visibleArcs || []) {
+        this.elements.push({
+          type: 'arc',
+          style: 'visible',
+          view: viewKey,
+          cx: a.cx + offU,
+          cy: a.cy + offV,
+          r: a.r,
+          startAngle: a.startAngle,
+          endAngle: a.endAngle
+        });
+      }
+    };
+
     if (viewType === 'all') {
       // HIỂN THỊ CẢ 3 HÌNH CHIẾU CÙNG LÚC (3-VIEW TECHNICAL DRAWING)
       this.currentViewW = W + GAP + D;
       this.currentViewH = D + GAP + H;
 
       // 1. TOP VIEW (Đặt ở dưới cùng bên trái: [0, W] x [0, D])
-      if (proj.top && proj.top.visible) {
-        for (const line of proj.top.visible) {
-          this.elements.push({
-            type: 'line',
-            style: 'visible',
-            view: 'top',
-            p1: { u: line.p1.u, v: line.p1.v },
-            p2: { u: line.p2.u, v: line.p2.v }
-          });
-        }
-      }
+      pushViewGeometry(proj.top, 'top', 0, 0);
       this.elements.push({
         type: 'label',
         text: `TOP VIEW (${W}×${D})`,
@@ -633,17 +658,7 @@ export class CAD2DEditor {
 
       // 2. FRONT VIEW (Đặt ở trên Top View: [0, W] x [D + GAP, D + GAP + H])
       const frontYOffset = D + GAP;
-      if (proj.front && proj.front.visible) {
-        for (const line of proj.front.visible) {
-          this.elements.push({
-            type: 'line',
-            style: 'visible',
-            view: 'front',
-            p1: { u: line.p1.u, v: line.p1.v + frontYOffset },
-            p2: { u: line.p2.u, v: line.p2.v + frontYOffset }
-          });
-        }
-      }
+      pushViewGeometry(proj.front, 'front', 0, frontYOffset);
       this.elements.push({
         type: 'label',
         text: `FRONT VIEW (${W}×${H})`,
@@ -654,17 +669,7 @@ export class CAD2DEditor {
       // 3. RIGHT VIEW (Đặt bên phải Front View: [W + GAP, W + GAP + D] x [D + GAP, D + GAP + H])
       const rightXOffset = W + GAP;
       const rightData = proj.right || proj.side;
-      if (rightData && rightData.visible) {
-        for (const line of rightData.visible) {
-          this.elements.push({
-            type: 'line',
-            style: 'visible',
-            view: 'right',
-            p1: { u: line.p1.u + rightXOffset, v: line.p1.v + frontYOffset },
-            p2: { u: line.p2.u + rightXOffset, v: line.p2.v + frontYOffset }
-          });
-        }
-      }
+      pushViewGeometry(rightData, 'right', rightXOffset, frontYOffset);
       this.elements.push({
         type: 'label',
         text: `RIGHT VIEW (${D}×${H})`,
@@ -700,17 +705,7 @@ export class CAD2DEditor {
       this.currentViewW = viewW;
       this.currentViewH = viewH;
 
-      if (viewData && viewData.visible) {
-        for (const line of viewData.visible) {
-          this.elements.push({
-            type: 'line',
-            style: 'visible',
-            view: viewType,
-            p1: { u: line.p1.u, v: line.p1.v },
-            p2: { u: line.p2.u, v: line.p2.v }
-          });
-        }
-      }
+      pushViewGeometry(viewData, viewType, 0, 0);
 
       this.elements.push({
         type: 'label',
@@ -3456,8 +3451,8 @@ export class CAD2DEditor {
     return { visibleCount, hiddenCount, circleArcCount, dimCount };
   }
 
-  // Xuất bản vẽ X-Y sang file AutoCAD (.DXF)
-  exportDXF(options = {}) {
+  // Gom dữ liệu mặt phẳng 2D chuẩn hóa để xuất DXF và sinh hướng dẫn AutoCAD
+  getExportData() {
     const visibleLines = [];
     const hiddenLines = [];
     const circles = [];
@@ -3503,7 +3498,7 @@ export class CAD2DEditor {
       }
     }
 
-    DXFExporter.downloadPlaneDXF({
+    return {
       visibleLines,
       hiddenLines,
       circles,
@@ -3511,7 +3506,16 @@ export class CAD2DEditor {
       dims,
       planeName: 'MAT_DUNG_XY',
       bounds: this.bounds
-    }, `ban_ve_2d_XY_${this.bounds.w}x${this.bounds.h}.dxf`, options);
+    };
+  }
+
+  // Xuất bản vẽ X-Y sang file AutoCAD (.DXF)
+  exportDXF(options = {}) {
+    DXFExporter.downloadPlaneDXF(
+      this.getExportData(),
+      `ban_ve_2d_XY_${this.bounds.w}x${this.bounds.h}.dxf`,
+      options
+    );
   }
 
   // Xuất bản vẽ X-Y sang file ảnh kỹ thuật cao (.PNG) chuẩn A4

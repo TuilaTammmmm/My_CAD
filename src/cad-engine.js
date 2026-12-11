@@ -22,11 +22,18 @@ export class CadEngine {
     });
   }
 
+  _attachOpMeta(brush, meta) {
+    if (brush && meta) {
+      brush._cadOpMeta = meta;
+    }
+    return brush;
+  }
+
   createBaseBlock(w, h, d) {
     if (isOCCTReady()) {
       try {
         const shape = replicad.makeBox([0, 0, 0], [w, h, d]);
-        return replicadToBrush(shape, this.material);
+        return this._attachOpMeta(replicadToBrush(shape, this.material), { type: 'baseBox', w, h, d });
       } catch (err) {
         console.warn('OCCT createBaseBlock fallback:', err);
       }
@@ -35,7 +42,7 @@ export class CadEngine {
     geom.translate(w / 2, h / 2, d / 2);
     const brush = new Brush(geom, this.material);
     brush.updateMatrixWorld();
-    return brush;
+    return this._attachOpMeta(brush, { type: 'baseBox', w, h, d });
   }
 
   // Cắt hình hộp nhiều ô: X from x1..x2, Y from y1..y2, Z from z1..z2
@@ -62,7 +69,9 @@ export class CadEngine {
         const boxShape = replicad.makeBox([minX, minY, minZ], [maxX, maxY, maxZ]);
         const targetShape = targetBrush._replicadShape || targetBrush.userData.replicadShape;
         const nextShape = (op === 'add') ? targetShape.fuse(boxShape) : targetShape.cut(boxShape);
-        return replicadToBrush(nextShape, this.material);
+        return this._attachOpMeta(replicadToBrush(nextShape, this.material), {
+          type: 'boxOp', op, minX, maxX, minY, maxY, minZ, maxZ
+        });
       } catch (err) {
         console.warn('OCCT cutBox fallback:', err);
       }
@@ -83,7 +92,9 @@ export class CadEngine {
     result.material = this.material;
     result.geometry.computeVertexNormals();
     result.geometry.computeBoundingBox();
-    return result;
+    return this._attachOpMeta(result, {
+      type: 'boxOp', op, minX, maxX, minY, maxY, minZ, maxZ
+    });
   }
 
   // Tạo khối dao cắt vát nghiêng nửa không gian (Half-Space Slanted Cutter)
@@ -306,10 +317,68 @@ export class CadEngine {
     return geom;
   }
 
+  // Helper xoay khối replicad theo THREE.Quaternion
+  _rotateReplicadByQuaternion(shape, quat) {
+    const w = Math.max(-1, Math.min(1, quat.w));
+    const angleRad = 2 * Math.acos(w);
+    if (angleRad < 1e-6) return shape;
+    const s = Math.sqrt(1 - w * w);
+    const axis = s < 1e-6 ? [0, 0, 1] : [quat.x / s, quat.y / s, quat.z / s];
+    return shape.rotate((angleRad * 180) / Math.PI, [0, 0, 0], axis);
+  }
+
+  _makeReplicadHalfSpace(origin, normal, span = 500) {
+    const n = normal.clone().normalize();
+    let cutter = replicad.makeBox([-span / 2, -span / 2, 0], [span / 2, span / 2, span]);
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    cutter = this._rotateReplicadByQuaternion(cutter, quat);
+    return cutter.translate([origin.x, origin.y, origin.z]);
+  }
+
   // Cắt vát qua 3 điểm: Tự động phân loại rãnh tam giác trên mặt hoặc mặt phẳng 3D
   cutPlane3Points(targetBrush, p1, p2, p3, cutPositive = true, isFullDepth = false, customDepth = 0, op = 'cut') {
     if (this.isCoplanarOnFace(p1, p2, p3)) {
       return this.cutMultiPointVolume(targetBrush, [p1, p2, p3], customDepth, isFullDepth, op);
+    }
+
+    if (isOCCTReady() && targetBrush?._replicadShape) {
+      try {
+        const P1 = new THREE.Vector3(p1.x, p1.y, p1.z);
+        const P2 = new THREE.Vector3(p2.x, p2.y, p2.z);
+        const P3 = new THREE.Vector3(p3.x, p3.y, p3.z);
+        const v1 = new THREE.Vector3().subVectors(P2, P1);
+        const v2 = new THREE.Vector3().subVectors(P3, P1);
+        const normal = new THREE.Vector3().crossVectors(v1, v2);
+        if (normal.lengthSq() >= 1e-8) {
+          normal.normalize();
+          if (!cutPositive) normal.negate();
+          const mid = new THREE.Vector3().add(P1).add(P2).add(P3).multiplyScalar(1 / 3);
+          const SPAN = 500;
+          let cutter = this._makeReplicadHalfSpace(mid, normal, SPAN);
+          if (!isFullDepth) {
+            let boundBox = null;
+            if (Math.abs(normal.x) < 0.02) {
+              const minX = Math.min(P1.x, P2.x, P3.x) - 0.05;
+              const maxX = Math.max(P1.x, P2.x, P3.x) + 0.05;
+              boundBox = replicad.makeBox([minX, mid.y - SPAN / 2, mid.z - SPAN / 2], [maxX, mid.y + SPAN / 2, mid.z + SPAN / 2]);
+            } else if (Math.abs(normal.y) < 0.02) {
+              const minY = Math.min(P1.y, P2.y, P3.y) - 0.05;
+              const maxY = Math.max(P1.y, P2.y, P3.y) + 0.05;
+              boundBox = replicad.makeBox([mid.x - SPAN / 2, minY, mid.z - SPAN / 2], [mid.x + SPAN / 2, maxY, mid.z + SPAN / 2]);
+            } else if (Math.abs(normal.z) < 0.02) {
+              const minZ = Math.min(P1.z, P2.z, P3.z) - 0.05;
+              const maxZ = Math.max(P1.z, P2.z, P3.z) + 0.05;
+              boundBox = replicad.makeBox([mid.x - SPAN / 2, mid.y - SPAN / 2, minZ], [mid.x + SPAN / 2, mid.y + SPAN / 2, maxZ]);
+            }
+            if (boundBox) cutter = cutter.intersect(boundBox);
+          }
+          const targetShape = targetBrush._replicadShape || targetBrush.userData?.replicadShape;
+          const nextShape = (op === 'add') ? targetShape.fuse(cutter) : targetShape.cut(cutter);
+          return replicadToBrush(nextShape, this.material);
+        }
+      } catch (err) {
+        console.warn('OCCT cutPlane3Points fallback:', err);
+      }
     }
 
     const geom = this.createPlaneCutterGeometry(p1, p2, p3, cutPositive, isFullDepth);
@@ -490,6 +559,44 @@ export class CadEngine {
     const len2 = Math.hypot(d2.u, d2.v) || 1;
     const extBase2 = { u: base2.u + (d2.u / len2) * 0.4, v: base2.v + (d2.v / len2) * 0.4 };
 
+    if (isOCCTReady() && targetBrush?._replicadShape) {
+      try {
+        const dMin = Math.min(depthMin, depthMax) - 0.15;
+        const dMax = Math.max(depthMin, depthMax) + 0.15;
+        const extLen = dMax - dMin;
+        let cutter;
+        if (planeType === 'XY') {
+          cutter = replicad.draw([apex.u, apex.v])
+            .lineTo([extBase1.u, extBase1.v])
+            .lineTo([extBase2.u, extBase2.v])
+            .close()
+            .sketchOnPlane('XY', dMin)
+            .extrude(extLen);
+        } else if (planeType === 'ZY') {
+          cutter = replicad.draw([-apex.u, apex.v])
+            .lineTo([-extBase1.u, extBase1.v])
+            .lineTo([-extBase2.u, extBase2.v])
+            .close()
+            .sketchOnPlane('XY', dMin)
+            .extrude(extLen)
+            .rotate(90, [0, 0, 0], [0, 1, 0]);
+        } else {
+          cutter = replicad.draw([apex.u, -apex.v])
+            .lineTo([extBase1.u, -extBase1.v])
+            .lineTo([extBase2.u, -extBase2.v])
+            .close()
+            .sketchOnPlane('XY', dMin)
+            .extrude(extLen)
+            .rotate(-90, [0, 0, 0], [1, 0, 0]);
+        }
+        const targetShape = targetBrush._replicadShape || targetBrush.userData?.replicadShape;
+        const nextShape = (op === 'add') ? targetShape.fuse(cutter) : targetShape.cut(cutter);
+        return replicadToBrush(nextShape, this.material);
+      } catch (err) {
+        console.warn('OCCT cutVGroove fallback:', err);
+      }
+    }
+
     const geom = this.createPrismGeometry(apex, extBase1, extBase2, planeType, depthMin, depthMax);
 
     const cutter = new Brush(geom);
@@ -621,6 +728,35 @@ export class CadEngine {
     const P3 = new THREE.Vector3(p3.x, p3.y, p3.z);
     const O = new THREE.Vector3(o.x, o.y, o.z);
 
+    if (isOCCTReady() && targetBrush?._replicadShape) {
+      try {
+        const v1 = new THREE.Vector3().subVectors(P2, P1);
+        const v2 = new THREE.Vector3().subVectors(P3, P1);
+        const normal = new THREE.Vector3().crossVectors(v1, v2);
+        if (normal.lengthSq() >= 1e-8) {
+          normal.normalize();
+          if (normal.dot(new THREE.Vector3().subVectors(O, P1)) < 0) normal.negate();
+          const pad = 0.25;
+          const minPt = [
+            Math.min(P1.x, P2.x, P3.x, O.x) - pad,
+            Math.min(P1.y, P2.y, P3.y, O.y) - pad,
+            Math.min(P1.z, P2.z, P3.z, O.z) - pad
+          ];
+          const maxPt = [
+            Math.max(P1.x, P2.x, P3.x, O.x) + pad,
+            Math.max(P1.y, P2.y, P3.y, O.y) + pad,
+            Math.max(P1.z, P2.z, P3.z, O.z) + pad
+          ];
+          const cutter = this._makeReplicadHalfSpace(P1, normal, 500).intersect(replicad.makeBox(minPt, maxPt));
+          const targetShape = targetBrush._replicadShape || targetBrush.userData?.replicadShape;
+          const nextShape = (op === 'add') ? targetShape.fuse(cutter) : targetShape.cut(cutter);
+          return replicadToBrush(nextShape, this.material);
+        }
+      } catch (err) {
+        console.warn('OCCT cutCorner3Points fallback:', err);
+      }
+    }
+
     // Mở rộng đỉnh O nhẹ ra ngoài để đảm bảo dao cắt đục thủng hoàn toàn vỏ ngoài của góc
     const triCenter = new THREE.Vector3().add(P1).add(P2).add(P3).multiplyScalar(1 / 3);
     const outDir = new THREE.Vector3().subVectors(O, triCenter).normalize();
@@ -677,6 +813,26 @@ export class CadEngine {
     const p2 = new THREE.Vector3(pox, oy + dy, poz);
     const p3 = new THREE.Vector3(pox, poy, oz + dz);
 
+    if (isOCCTReady() && targetBrush?._replicadShape) {
+      try {
+        const v1 = new THREE.Vector3().subVectors(p2, p1);
+        const v2 = new THREE.Vector3().subVectors(p3, p1);
+        const normal = new THREE.Vector3().crossVectors(v1, v2);
+        if (normal.lengthSq() >= 1e-8) {
+          normal.normalize();
+          if (normal.dot(new THREE.Vector3().subVectors(p0, p1)) < 0) normal.negate();
+          const minPt = [Math.min(p0.x, p1.x, p2.x, p3.x) - 0.1, Math.min(p0.y, p1.y, p2.y, p3.y) - 0.1, Math.min(p0.z, p1.z, p2.z, p3.z) - 0.1];
+          const maxPt = [Math.max(p0.x, p1.x, p2.x, p3.x) + 0.1, Math.max(p0.y, p1.y, p2.y, p3.y) + 0.1, Math.max(p0.z, p1.z, p2.z, p3.z) + 0.1];
+          const cutter = this._makeReplicadHalfSpace(p1, normal, 500).intersect(replicad.makeBox(minPt, maxPt));
+          const targetShape = targetBrush._replicadShape || targetBrush.userData?.replicadShape;
+          const nextShape = (op === 'add') ? targetShape.fuse(cutter) : targetShape.cut(cutter);
+          return replicadToBrush(nextShape, this.material);
+        }
+      } catch (err) {
+        console.warn('OCCT cutCorner3D fallback:', err);
+      }
+    }
+
     const centroid = new THREE.Vector3().add(p0).add(p1).add(p2).add(p3).multiplyScalar(0.25);
 
     let rawTris = [
@@ -717,7 +873,7 @@ export class CadEngine {
   createHoleCutterGeometry(hitPoint, hitNormal, radius, depth = 0, isThrough = true, maxSpan = 100) {
     const span = Math.min(220, Math.max(25, maxSpan * 1.5));
     const len = isThrough ? (span * 2 + 10) : (depth + 0.08);
-    const geom = new THREE.CylinderGeometry(radius, radius, len, 28);
+    const geom = new THREE.CylinderGeometry(radius, radius, len, 64);
     const n = hitNormal.clone().normalize();
     const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
     geom.applyQuaternion(quat);
@@ -746,7 +902,12 @@ export class CadEngine {
             [n.x, n.y, n.z]
           );
           const nextShape = targetShape.fuse(boss);
-          return replicadToBrush(nextShape, this.material);
+          return this._attachOpMeta(replicadToBrush(nextShape, this.material), {
+            type: 'holeOp', op,
+            center: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z },
+            normal: { x: n.x, y: n.y, z: n.z },
+            radius, depth: bossLen, isThrough: false
+          });
         } else {
           const span = Math.min(220, Math.max(25, maxSpan * 1.5));
           const len = isThrough ? (span * 2) : (depth + 0.08);
@@ -759,7 +920,12 @@ export class CadEngine {
             [-n.x, -n.y, -n.z]
           );
           const nextShape = targetShape.cut(cutter);
-          return replicadToBrush(nextShape, this.material);
+          return this._attachOpMeta(replicadToBrush(nextShape, this.material), {
+            type: 'holeOp', op,
+            center: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z },
+            normal: { x: n.x, y: n.y, z: n.z },
+            radius, depth, isThrough
+          });
         }
       } catch (err) {
         console.warn('OCCT cutHole fallback:', err);
@@ -769,7 +935,7 @@ export class CadEngine {
     let geom;
     if (op === 'add') {
       const bossLen = depth > 0.01 ? depth : 10;
-      geom = new THREE.CylinderGeometry(radius, radius, bossLen, 28);
+      geom = new THREE.CylinderGeometry(radius, radius, bossLen, 64);
       geom.translate(0, bossLen / 2, 0);
       const defaultDir = new THREE.Vector3(0, 1, 0);
       const quat = new THREE.Quaternion().setFromUnitVectors(defaultDir, hitNormal.clone().normalize());
@@ -786,11 +952,16 @@ export class CadEngine {
     result.material = this.material;
     result.geometry.computeVertexNormals();
     result.geometry.computeBoundingBox();
-    return result;
+    return this._attachOpMeta(result, {
+      type: 'holeOp', op,
+      center: { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z },
+      normal: { x: hitNormal.x, y: hitNormal.y, z: hitNormal.z },
+      radius, depth, isThrough
+    });
   }
 
   // Tạo khối dao cắt bo tròn cạnh 3D (Fillet Edge) cho góc bất kỳ
-  createFilletCutterGeometry(edgeStart, edgeEnd, n1, n2, radius, segments = 20) {
+  createFilletCutterGeometry(edgeStart, edgeEnd, n1, n2, radius, segments = 48) {
     const dir = new THREE.Vector3().subVectors(edgeEnd, edgeStart);
     const len = dir.length();
     if (len < 1e-4 || radius <= 1e-4) return null;
@@ -879,7 +1050,11 @@ export class CadEngine {
             [midTarget.x + 0.5, midTarget.y + 0.5, midTarget.z + 0.5]
           )
         );
-        return replicadToBrush(nextShape, this.material);
+        return this._attachOpMeta(replicadToBrush(nextShape, this.material), {
+          type: 'filletOp', radius,
+          edgeStart: { x: edgeStart.x, y: edgeStart.y, z: edgeStart.z },
+          edgeEnd: { x: edgeEnd.x, y: edgeEnd.y, z: edgeEnd.z }
+        });
       } catch (err) {
         console.warn('OCCT cutFilletEdge fallback:', err);
       }
@@ -894,7 +1069,11 @@ export class CadEngine {
     cutter.geometry.dispose();
     result.material = this.material;
     result.geometry.computeVertexNormals();
-    return result;
+    return this._attachOpMeta(result, {
+      type: 'filletOp', radius,
+      edgeStart: { x: edgeStart.x, y: edgeStart.y, z: edgeStart.z },
+      edgeEnd: { x: edgeEnd.x, y: edgeEnd.y, z: edgeEnd.z }
+    });
   }
 
       // TẠO ĐƯỜNG VIỀN KỸ THUẬT SẠCH SẼ (LỌC NÉT CHÉO NỘI BỘ & NÉT DƯ APEX RÃNH V)

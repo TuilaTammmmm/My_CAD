@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  generateAutoCAD2DGuide,
+  generateAutoCADMultiViewGuide,
+  generateAutoCAD3DGuide
+} from '../src/autocad-guide-generator.js';
+import { DXFExporter } from '../src/dxf-exporter.js';
+
+test('generateAutoCAD2DGuide generates sequential steps and true CIRCLE/ARC commands', () => {
+  const guide = generateAutoCAD2DGuide({
+    visibleLines: [{ p1: { u: 0, v: 0 }, p2: { u: 60, v: 0 } }],
+    hiddenLines: [],
+    circles: [{ cx: 30, cy: 20, r: 10, style: 'visible' }],
+    arcs: [],
+    dims: [{ p1: { u: 0, v: 0 }, p2: { u: 60, v: 0 } }],
+    planeName: 'MAT_DUNG_XY',
+    bounds: { w: 60, h: 40, d: 40 }
+  });
+
+  assert.equal(guide.mode, '2d');
+  assert.ok(guide.steps.length >= 4);
+  assert.match(guide.scriptText, /_LINE 40,40 100,40/);
+  assert.match(guide.scriptText, /_CIRCLE 70,60 10/);
+  assert.match(guide.scriptText, /_DIMALIGNED/);
+});
+
+test('generateAutoCADMultiViewGuide respects selected views and includes CIRCLE', () => {
+  const guide = generateAutoCADMultiViewGuide({
+    front: { visible: [{ p1: { u: 0, v: 0 }, p2: { u: 50, v: 0 } }], visibleCircles: [{ cx: 25, cy: 15, r: 8 }], hidden: [] },
+    top: { visible: [], hidden: [] },
+    side: { visible: [], hidden: [] },
+    bounds: { w: 50, h: 30, d: 20 }
+  }, {
+    includeSetup: true,
+    includeFront: true,
+    includeTop: false,
+    includeSide: false,
+    includeVisible: true,
+    includeHidden: false,
+    includeTitleBlock: false
+  });
+
+  assert.ok(guide.steps.some((s) => s.id === 'front'));
+  assert.ok(!guide.steps.some((s) => s.id === 'top'));
+  assert.match(guide.scriptText, /_CIRCLE 65,55 8/);
+});
+
+test('generateAutoCAD3DGuide emits BOX, CYLINDER + SUBTRACT, and FILLETEDGE steps', () => {
+  const guide = generateAutoCAD3DGuide({
+    bounds: { w: 60, h: 40, d: 30 },
+    operations: [
+      { type: 'baseBox', w: 60, h: 40, d: 30 },
+      { type: 'holeOp', op: 'cut', center: { x: 30, y: 40, z: 15 }, normal: { x: 0, y: 1, z: 0 }, radius: 10, depth: 0, isThrough: true },
+      { type: 'filletOp', radius: 5, edgeStart: { x: 0, y: 40, z: 0 }, edgeEnd: { x: 60, y: 40, z: 0 } }
+    ]
+  });
+
+  assert.equal(guide.mode, '3d');
+  assert.match(guide.scriptText, /_BOX 0,-30,0 60,0,40/);
+  assert.match(guide.scriptText, /_CYLINDER 30,-15,40 10 _A/);
+  assert.match(guide.scriptText, /_SUBTRACT/);
+  assert.match(guide.scriptText, /_FILLETEDGE _R 5/);
+});
+
+test('DXFExporter.buildMultiViewDXFString emits native CIRCLE and ARC entities', () => {
+  const dxf = DXFExporter.buildMultiViewDXFString({
+    front: {
+      visible: [{ p1: { u: 0, v: 0 }, p2: { u: 60, v: 0 } }],
+      visibleCircles: [{ cx: 30, cy: 20, r: 10 }],
+      visibleArcs: [{ cx: 10, cy: 10, r: 5, startAngle: 0, endAngle: Math.PI / 2 }],
+      hidden: []
+    },
+    top: { visible: [], hidden: [] },
+    side: { visible: [], hidden: [] },
+    bounds: { w: 60, h: 40, d: 30 }
+  }, { includeTop: false, includeSide: false, includeTitleBlock: false });
+
+  assert.match(dxf, /\bCIRCLE\b/);
+  assert.match(dxf, /\bARC\b/);
+});

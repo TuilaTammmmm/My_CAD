@@ -339,23 +339,113 @@ export class ProjectionEngine {
     return result;
   }
 
-  _extractProjectedLines(edges, offsetU, offsetV) {
-    if (!edges || edges.length === 0) return [];
-    const compound = replicad.compoundShapes(edges);
-    const edgeMesh = compound.meshEdges({ tolerance: 0.05, angularTolerance: 0.1 });
-    const linesArr = edgeMesh.lines;
+  _circleFrom3Points2D(p1, p2, p3) {
+    const ax = p1.u, ay = p1.v;
+    const bx = p2.u, by = p2.v;
+    const cx = p3.u, cy = p3.v;
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) < 1e-8) return null;
+    const a2 = ax * ax + ay * ay;
+    const b2 = bx * bx + by * by;
+    const c2 = cx * cx + cy * cy;
+    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+    const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    const r = Math.hypot(ax - ux, ay - uy);
+    if (!Number.isFinite(r) || r < 1e-4) return null;
+    return { cx: ux, cy: uy, r };
+  }
 
-    const result = [];
-    for (let i = 0; i < linesArr.length; i += 6) {
-      const u1 = Number((linesArr[i] + offsetU).toFixed(3));
-      const v1 = Number((linesArr[i + 1] + offsetV).toFixed(3));
-      const u2 = Number((linesArr[i + 3] + offsetU).toFixed(3));
-      const v2 = Number((linesArr[i + 4] + offsetV).toFixed(3));
-      if (Math.hypot(u2 - u1, v2 - v1) > 0.005) {
-        result.push({ p1: { u: u1, v: v1 }, p2: { u: u2, v: v2 } });
+  _extractProjectedEntities(edges, offsetU, offsetV) {
+    if (!edges || edges.length === 0) return { lines: [], circles: [], arcs: [] };
+    const lines = [];
+    const circles = [];
+    const arcs = [];
+    const fallbackEdges = [];
+
+    const to2D = (pt) => ({
+      u: Number((pt[0] + offsetU).toFixed(3)),
+      v: Number((pt[1] + offsetV).toFixed(3))
+    });
+
+    for (const edge of edges) {
+      if (!edge) continue;
+      const gType = edge.geomType;
+      if (gType === 'LINE') {
+        const p1 = to2D(edge.startPoint);
+        const p2 = to2D(edge.endPoint);
+        if (Math.hypot(p2.u - p1.u, p2.v - p1.v) > 0.005) {
+          lines.push({ p1, p2 });
+        }
+        continue;
+      }
+
+      if (gType === 'CIRCLE') {
+        try {
+          const p0 = to2D(edge.pointAt(0));
+          const p1 = to2D(edge.pointAt(1 / 3));
+          const p2 = to2D(edge.pointAt(2 / 3));
+          const pMid = to2D(edge.pointAt(0.5));
+          const pEnd = to2D(edge.pointAt(1));
+          const isFull = edge.isClosed || (Math.hypot(pEnd.u - p0.u, pEnd.v - p0.v) < 0.01 && edge.length > 0.05 && Math.hypot(pMid.u - p0.u, pMid.v - p0.v) > 0.01);
+          const fit = isFull
+            ? this._circleFrom3Points2D(p0, p1, p2)
+            : this._circleFrom3Points2D(p0, pMid, pEnd);
+          if (fit) {
+            const cx = Number(fit.cx.toFixed(3));
+            const cy = Number(fit.cy.toFixed(3));
+            const r = Number(fit.r.toFixed(3));
+            if (isFull) {
+              circles.push({ cx, cy, r });
+            } else {
+              const norm = (a) => {
+                let res = a % (Math.PI * 2);
+                return res < 0 ? res + Math.PI * 2 : res;
+              };
+              const a0 = norm(Math.atan2(p0.v - cy, p0.u - cx));
+              const aMid = norm(Math.atan2(pMid.v - cy, pMid.u - cx));
+              const aEnd = norm(Math.atan2(pEnd.v - cy, pEnd.u - cx));
+              // Kiểm tra xem pMid có nằm trên cung CCW từ a0 -> aEnd không
+              const diffEnd = norm(aEnd - a0);
+              const diffMid = norm(aMid - a0);
+              const isCCW = diffMid <= diffEnd + 1e-4;
+              arcs.push({
+                cx,
+                cy,
+                r,
+                startAngle: isCCW ? a0 : aEnd,
+                endAngle: isCCW ? aEnd : a0
+              });
+            }
+            continue;
+          }
+        } catch (e) {
+          // Fallback sang meshEdges nếu curve không chuẩn
+        }
+      }
+
+      fallbackEdges.push(edge);
+    }
+
+    if (fallbackEdges.length > 0) {
+      const compound = replicad.compoundShapes(fallbackEdges);
+      const edgeMesh = compound.meshEdges({ tolerance: 0.05, angularTolerance: 0.06 });
+      const linesArr = edgeMesh.lines;
+      for (let i = 0; i < linesArr.length; i += 6) {
+        const u1 = Number((linesArr[i] + offsetU).toFixed(3));
+        const v1 = Number((linesArr[i + 1] + offsetV).toFixed(3));
+        const u2 = Number((linesArr[i + 3] + offsetU).toFixed(3));
+        const v2 = Number((linesArr[i + 4] + offsetV).toFixed(3));
+        if (Math.hypot(u2 - u1, v2 - v1) > 0.005) {
+          lines.push({ p1: { u: u1, v: v1 }, p2: { u: u2, v: v2 } });
+        }
       }
     }
-    return this.mergeCollinear2DLines(result);
+
+    return {
+      lines: this.mergeCollinear2DLines(lines),
+      circles,
+      arcs
+    };
   }
 
   /**
@@ -378,9 +468,18 @@ export class ProjectionEngine {
     }
 
     const { visible, hidden } = replicad.makeProjectedEdges(shape, camera, includeHidden);
+    const vis = this._extractProjectedEntities(visible, offsetU, offsetV);
+    const hid = includeHidden
+      ? this._extractProjectedEntities(hidden, offsetU, offsetV)
+      : { lines: [], circles: [], arcs: [] };
+
     return {
-      visible: this._extractProjectedLines(visible, offsetU, offsetV),
-      hidden: includeHidden ? this._extractProjectedLines(hidden, offsetU, offsetV) : []
+      visible: vis.lines,
+      hidden: hid.lines,
+      visibleCircles: vis.circles,
+      visibleArcs: vis.arcs,
+      hiddenCircles: hid.circles,
+      hiddenArcs: hid.arcs
     };
   }
 }

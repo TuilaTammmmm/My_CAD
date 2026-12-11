@@ -520,15 +520,6 @@
 
       </div>
 
-      <div class="sidebar-bottom-dock">
-        <button class="tool-btn" id="btn-open-script" type="button" title="Dán mã CAD Script hoặc Script AutoCAD (.SCR) để dựng khối 3D hoặc bản vẽ 2D">
-          <span class="tool-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-          </span>
-          <span class="tool-text">Code → 3D / 2D</span>
-        </button>
-      </div>
-
     </aside>
 
     <!-- KHÔNG GIAN BẢN VẼ 2D -->
@@ -537,6 +528,21 @@
       <div class="cad2d-hint">
         <strong>Click 2 điểm</strong> trên lưới để vẽ nét · <strong>Cuộn chuột</strong> để zoom · <strong>Kéo chuột phải</strong> để pan
       </div>
+    </div>
+
+    <!-- THANH CODE Ở DƯỚI GIỮA MÀN HÌNH (THU GỌN / KÉO GIÃN) -->
+    <div id="bottom-code-dock" class="bottom-code-dock" aria-label="Bảng nhập Code 3D / 2D">
+      <div id="bottom-code-resizer" class="bottom-code-resizer" title="Kéo để thay đổi chiều cao"></div>
+      <div class="bottom-code-header">
+        <span class="bottom-code-title" id="bottom-code-title">Code → 3D</span>
+        <button type="button" id="bottom-code-toggle" class="bottom-code-toggle" title="Thu gọn / Mở rộng">▾</button>
+      </div>
+      <div class="bottom-code-body" id="bottom-code-body">
+        <button type="button" id="bottom-code-dir-btn" class="bottom-code-dir-btn" title="Đổi hướng Front (0° / 90° / 180° / 270°)">Hướng: 0°</button>
+        <textarea id="bottom-code-input" class="bottom-code-input" spellcheck="false" placeholder="Nhập lần lượt hoặc dán toàn bộ code 3D (CAD Script hoặc AutoCAD: _BOX, _CYLINDER, _SUBTRACT...)"></textarea>
+        <button type="button" id="bottom-code-send" class="bottom-code-send" title="Chạy code (Ctrl+Enter)">Send</button>
+      </div>
+      <div id="bottom-code-error" class="bottom-code-error" style="display: none;"></div>
     </div>
 
     <!-- BACKDROP MODAL -->

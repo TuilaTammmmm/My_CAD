@@ -794,6 +794,7 @@ function switchTo2D() {
 
   // Hiện 2D canvas (không tự động tải đè từ 3D)
   cad2dEditor.show(currentBrush, { w: W, h: H, d: D });
+  syncBottomCodeDockMode();
 }
 
 function switchTo3D() {
@@ -825,6 +826,7 @@ function switchTo3D() {
       inspectionTool.show();
     }
   }
+  syncBottomCodeDockMode();
 
   // Ẩn 2D canvas
   cad2dEditor.hide();
@@ -1070,6 +1072,177 @@ document.querySelectorAll('.btn-snippet').forEach(btn => {
     scriptInput.selectionStart = scriptInput.selectionEnd = start + codeToInsert.length;
   });
 });
+
+// --- THANH CODE Ở DƯỚI GIỮA MÀN HÌNH (CHẾ ĐỘ NÀO CODE CHẾ ĐỘ ĐÓ) ---
+const bottomCodeDock = document.getElementById('bottom-code-dock');
+const bottomCodeTitle = document.getElementById('bottom-code-title');
+const bottomCodeToggle = document.getElementById('bottom-code-toggle');
+const bottomCodeResizer = document.getElementById('bottom-code-resizer');
+const bottomCodeDirBtn = document.getElementById('bottom-code-dir-btn');
+const bottomCodeInput = document.getElementById('bottom-code-input');
+const bottomCodeSend = document.getElementById('bottom-code-send');
+const bottomCodeError = document.getElementById('bottom-code-error');
+
+let bottom3dRotDeg = 0;
+let bottom2dDefaultStyle = 'visible';
+
+function syncBottomCodeDockMode() {
+  if (!bottomCodeDock) return;
+  if (bottomCodeError) bottomCodeError.style.display = 'none';
+  if (appMode === '2d') {
+    if (bottomCodeTitle) bottomCodeTitle.textContent = 'Code → 2D';
+    if (bottomCodeDirBtn) {
+      bottomCodeDirBtn.textContent = bottom2dDefaultStyle === 'hidden' ? 'Hướng: Khuất' : 'Hướng: Thấy';
+      bottomCodeDirBtn.title = 'Chọn kiểu nét mặc định khi nhập lệnh 2D (Thấy / Khuất)';
+    }
+    if (bottomCodeInput) {
+      bottomCodeInput.placeholder = 'Nhập lần lượt hoặc dán code 2D AutoCAD (_LINE, _CIRCLE, _ARC, _RECTANG...)';
+    }
+  } else {
+    if (bottomCodeTitle) bottomCodeTitle.textContent = 'Code → 3D';
+    if (bottomCodeDirBtn) {
+      bottomCodeDirBtn.textContent = `Hướng: ${bottom3dRotDeg}°`;
+      bottomCodeDirBtn.title = 'Đổi hướng Front (0° / 90° / 180° / 270°)';
+    }
+    if (bottomCodeInput) {
+      bottomCodeInput.placeholder = 'Nhập lần lượt hoặc dán code 3D (CAD Script hoặc AutoCAD: _BOX, _CYLINDER, _SUBTRACT...)';
+    }
+  }
+}
+
+bottomCodeToggle?.addEventListener('click', () => {
+  if (!bottomCodeDock) return;
+  const collapsed = bottomCodeDock.classList.toggle('is-collapsed');
+  if (bottomCodeToggle) bottomCodeToggle.textContent = collapsed ? '▴' : '▾';
+});
+
+bottomCodeDirBtn?.addEventListener('click', () => {
+  if (appMode === '2d') {
+    bottom2dDefaultStyle = bottom2dDefaultStyle === 'visible' ? 'hidden' : 'visible';
+  } else {
+    bottom3dRotDeg = (bottom3dRotDeg + 90) % 360;
+    const rotSel = document.getElementById('script-front-rot');
+    if (rotSel) rotSel.value = String(bottom3dRotDeg);
+  }
+  syncBottomCodeDockMode();
+});
+
+if (bottomCodeResizer && bottomCodeInput) {
+  let resizing = false;
+  let startY = 0;
+  let startH = 64;
+
+  bottomCodeResizer.addEventListener('pointerdown', (e) => {
+    resizing = true;
+    startY = e.clientY;
+    startH = bottomCodeInput.getBoundingClientRect().height;
+    bottomCodeResizer.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  bottomCodeResizer.addEventListener('pointermove', (e) => {
+    if (!resizing) return;
+    const nextH = Math.max(44, Math.min(360, startH + (startY - e.clientY)));
+    bottomCodeInput.style.height = `${nextH}px`;
+  });
+
+  const stopResize = () => {
+    resizing = false;
+  };
+  bottomCodeResizer.addEventListener('pointerup', stopResize);
+  bottomCodeResizer.addEventListener('pointercancel', stopResize);
+}
+
+async function runBottomCodeDock() {
+  if (!bottomCodeInput) return;
+  const code = bottomCodeInput.value.trim();
+  if (!code) return;
+  if (bottomCodeError) bottomCodeError.style.display = 'none';
+
+  const prevLabel = bottomCodeSend ? bottomCodeSend.textContent : 'Send';
+  if (bottomCodeSend) {
+    bottomCodeSend.disabled = true;
+    bottomCodeSend.textContent = '...';
+  }
+
+  try {
+    if (appMode === '2d') {
+      if (!isAutoCADScript(code) || /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE)\b/i.test(code)) {
+        throw new Error('Đang ở chế độ 2D — chỉ nhận code 2D (_LINE, _CIRCLE, _ARC, _RECTANG...).');
+      }
+      const hasFullHeader = /\b(OSMODE|_-?UNITS)\b/i.test(code);
+      const parsed = parseAutoCAD2DScript(code, {
+        append: !hasFullHeader && cad2dEditor.elements.length > 0,
+        defaultStyle: bottom2dDefaultStyle
+      });
+      if (!hasFullHeader && cad2dEditor.elements.length > 0) {
+        cad2dEditor.elements.push(...parsed.elements);
+      } else {
+        cad2dEditor.elements = parsed.elements;
+        cad2dEditor.currentViewW = parsed.bounds.w;
+        cad2dEditor.currentViewH = parsed.bounds.h;
+      }
+      cad2dEditor.saveHistory();
+      cad2dEditor.centerView();
+      cad2dEditor.render();
+      bottomCodeInput.value = '';
+    } else {
+      const isAcad = isAutoCADScript(code);
+      if (isAcad) {
+        const has3DCmd = /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE)\b/i.test(code);
+        if (!has3DCmd) {
+          throw new Error('Đang ở chế độ 3D — chỉ nhận code 3D (_BOX, _CYLINDER, _SUBTRACT, _UNION, _FILLETEDGE hoặc CAD Script).');
+        }
+        const { brush, w, h, d } = await executeAutoCAD3DScript(code, cad, {
+          existingBrush: currentBrush,
+          frontRotDeg: bottom3dRotDeg
+        });
+        W = w; H = h; D = d;
+        const dimW = document.getElementById('dim-w');
+        const dimH = document.getElementById('dim-h');
+        const dimD = document.getElementById('dim-d');
+        if (dimW) dimW.value = W;
+        if (dimH) dimH.value = H;
+        if (dimD) dimD.value = D;
+        setModel(brush, true);
+        gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
+        centerCamera();
+      } else {
+        const { brush, w, h, d } = await executeCadScript(code, cad, { w: W, h: H, d: D, frontRotDeg: bottom3dRotDeg });
+        W = w; H = h; D = d;
+        const dimW = document.getElementById('dim-w');
+        const dimH = document.getElementById('dim-h');
+        const dimD = document.getElementById('dim-d');
+        if (dimW) dimW.value = W;
+        if (dimH) dimH.value = H;
+        if (dimD) dimD.value = D;
+        setModel(brush, true);
+        gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
+        centerCamera();
+      }
+      bottomCodeInput.value = '';
+    }
+  } catch (err) {
+    if (bottomCodeError) {
+      bottomCodeError.textContent = err.message || String(err);
+      bottomCodeError.style.display = 'block';
+    }
+  } finally {
+    if (bottomCodeSend) {
+      bottomCodeSend.disabled = false;
+      bottomCodeSend.textContent = prevLabel || 'Send';
+    }
+  }
+}
+
+bottomCodeSend?.addEventListener('click', runBottomCodeDock);
+bottomCodeInput?.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    runBottomCodeDock();
+  }
+});
+syncBottomCodeDockMode();
 
 async function runCadScriptFromModal() {
   if (!scriptInput) return;

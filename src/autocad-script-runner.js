@@ -46,10 +46,11 @@ function isCommandToken(tok) {
  * Phân tích mã AutoCAD 2D (.SCR / lệnh LINE, CIRCLE, ARC, RECTANG, PLINE)
  * thành danh sách phần tử 2D chuẩn (line, circle, arc) cho CAD2DEditor.
  */
-export function parseAutoCAD2DScript(code) {
+export function parseAutoCAD2DScript(code, options = {}) {
+  const { append = false, defaultStyle = 'visible' } = options;
   const tokens = tokenizeAutoCAD(code);
   const elements = [];
-  let currentStyle = 'visible';
+  let currentStyle = defaultStyle === 'hidden' ? 'hidden' : 'visible';
   let skipLayer = false;
 
   let i = 0;
@@ -279,18 +280,20 @@ export function parseAutoCAD2DScript(code) {
     }
   }
 
-  const shiftU = minU > 5 ? -minU : 0;
-  const shiftV = minV > 5 ? -minV : 0;
-  if (shiftU !== 0 || shiftV !== 0) {
-    for (const el of elements) {
-      if (el.type === 'line') {
-        el.p1.u = Number((el.p1.u + shiftU).toFixed(3));
-        el.p1.v = Number((el.p1.v + shiftV).toFixed(3));
-        el.p2.u = Number((el.p2.u + shiftU).toFixed(3));
-        el.p2.v = Number((el.p2.v + shiftV).toFixed(3));
-      } else {
-        el.cx = Number((el.cx + shiftU).toFixed(3));
-        el.cy = Number((el.cy + shiftV).toFixed(3));
+  if (!append) {
+    const shiftU = minU > 5 ? -minU : 0;
+    const shiftV = minV > 5 ? -minV : 0;
+    if (shiftU !== 0 || shiftV !== 0) {
+      for (const el of elements) {
+        if (el.type === 'line') {
+          el.p1.u = Number((el.p1.u + shiftU).toFixed(3));
+          el.p1.v = Number((el.p1.v + shiftV).toFixed(3));
+          el.p2.u = Number((el.p2.u + shiftU).toFixed(3));
+          el.p2.v = Number((el.p2.v + shiftV).toFixed(3));
+        } else {
+          el.cx = Number((el.cx + shiftU).toFixed(3));
+          el.cy = Number((el.cy + shiftV).toFixed(3));
+        }
       }
     }
   }
@@ -311,12 +314,17 @@ function acadToReplicad(p) {
  * Thực thi Script lệnh 3D AutoCAD (.SCR: _BOX, _CYLINDER, _SUBTRACT, _UNION, _FILLETEDGE)
  * trực tiếp trên nhân B-Rep OpenCASCADE (replicad).
  */
-export async function executeAutoCAD3DScript(code, cadEngine) {
+export async function executeAutoCAD3DScript(code, cadEngine, options = {}) {
+  const { existingBrush = null, frontRotDeg = 0 } = options;
   const { initOCCT, replicad, replicadToBrush } = await import('./occt-kernel.js');
   await initOCCT();
 
   const tokens = tokenizeAutoCAD(code);
+  const hasBox = /\b_?BOX\b/i.test(code);
   const solids = [];
+  if (!hasBox && existingBrush?._replicadShape && typeof existingBrush._replicadShape.clone === 'function') {
+    solids.push(existingBrush._replicadShape.clone());
+  }
 
   let i = 0;
   while (i < tokens.length) {
@@ -441,6 +449,9 @@ export async function executeAutoCAD3DScript(code, cadEngine) {
   let finalShape = solids[0];
   for (let k = 1; k < solids.length; k++) {
     finalShape = finalShape.fuse(solids[k]);
+  }
+  if (frontRotDeg !== 0) {
+    finalShape = finalShape.rotate(frontRotDeg, [0, 0, 0], [0, 1, 0]);
   }
 
   const bounds = finalShape.boundingBox.bounds;

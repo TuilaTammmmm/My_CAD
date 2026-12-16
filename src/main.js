@@ -143,15 +143,26 @@ function triggerAutoSave3D() {
   }
   clearTimeout(autoSaveTimeout);
   autoSaveTimeout = setTimeout(() => {
-    const runSave = () => {
+    const runSave = async () => {
       try {
         if (!currentBrush || !currentBrush.geometry) return;
         const geomJson = currentBrush.geometry.toJSON();
-        saveProjectState('state_3d', {
+        let stepData = null;
+        const repShape = currentBrush._replicadShape || currentBrush.userData?.replicadShape;
+        if (repShape && typeof repShape.blobSTEP === 'function') {
+          try {
+            const stepBlob = await repShape.blobSTEP();
+            stepData = await stepBlob.text();
+          } catch (stepErr) {
+            console.warn('Auto-save STEP serialize skipped:', stepErr);
+          }
+        }
+        await saveProjectState('state_3d', {
           w: W,
           h: H,
           d: D,
           geom: geomJson,
+          step: stepData,
           updatedAt: Date.now()
         });
         if (badge) {

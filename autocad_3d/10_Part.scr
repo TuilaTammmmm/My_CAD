@@ -8,10 +8,7 @@ ORTHOMODE 0
 DELOBJ 1
 _-UNITS 2 2 1 2 0 N
 _UCS _W
-
-_UCS _W
-_UCS _O 0,-21,0
-_UCS _X 90
+_UCS 0,-21,0 1,-21,0 0,-21,1
 _PLINE
 -42,0
 -42,10
@@ -24,8 +21,7 @@ _EXTRUDE _L  -42
 _UCS _W
 (setq base (entlast))
 _UCS _W
-_UCS _O 0,-21,0
-_UCS _X 90
+_UCS 0,-21,0 1,-21,0 0,-21,1
 _CYLINDER 0,40,0 17 -42
 _UCS _W
 (setq cutObj (entlast))
@@ -52,7 +48,6 @@ _C
 _EXTRUDE _L  35
 (setq cutObj (entlast))
 _SUBTRACT !base  !cutObj 
-
 _UCS _W
 _-VPOINT 1,-1,1
 _ZOOM _E

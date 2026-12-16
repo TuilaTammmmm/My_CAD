@@ -4,7 +4,7 @@
  * Tương thích AutoCAD 2007 - 2025+, SolidWorks, LibreCAD
  */
 export class DXFExporter {
-  static _createHeaderAndTables(layers) {
+  static _createHeaderAndTables(layers, vport3D = null) {
     const out = [];
     out.push('0', 'SECTION', '2', 'HEADER');
     out.push('9', '$ACADVER', '1', 'AC1009'); // AutoCAD R12 standard
@@ -12,6 +12,29 @@ export class DXFExporter {
     out.push('0', 'ENDSEC');
 
     out.push('0', 'SECTION', '2', 'TABLES');
+    if (vport3D) {
+      const { cx, cy, cz, height } = vport3D;
+      out.push(
+        '0', 'TABLE', '2', 'VPORT', '70', '1',
+        '0', 'VPORT', '2', '*ACTIVE', '70', '0',
+        '10', '0.0', '20', '0.0',
+        '11', '1.0', '21', '1.0',
+        '12', '0.0', '22', '0.0',
+        '13', '0.0', '23', '0.0',
+        '14', '10.0', '24', '10.0',
+        '15', '10.0', '25', '10.0',
+        '16', '1.0', '26', '-1.0', '36', '1.0',
+        '17', cx.toFixed(3), '27', cy.toFixed(3), '37', cz.toFixed(3),
+        '40', Math.max(10, height).toFixed(3),
+        '41', '1.5',
+        '42', '50.0',
+        '43', '0.0', '44', '0.0',
+        '50', '0.0', '51', '0.0',
+        '71', '0', '72', '100', '73', '1', '74', '3',
+        '75', '0', '76', '0', '77', '0', '78', '0',
+        '0', 'ENDTAB'
+      );
+    }
     out.push('0', 'TABLE', '2', 'LTYPE', '70', '2');
     out.push('0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0.0');
     out.push('0', 'LTYPE', '2', 'HIDDEN', '70', '0', '3', 'Dashed __ __', '72', '65', '73', '2', '40', '9.0', '49', '6.0', '49', '-3.0');
@@ -423,15 +446,40 @@ export class DXFExporter {
    * Tự động đổi hệ tọa độ Three.js (Y-up) sang AutoCAD (Z-up) và ẩn các cạnh chéo đồng phẳng.
    */
   static build3DFaceDXFString(geometry, scale = 1) {
+    const pos = geometry?.attributes?.position;
+    let vport3D = { cx: 0, cy: 0, cz: 0, height: 100 };
+    if (pos) {
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i) * scale;
+        const vy = -pos.getZ(i) * scale;
+        const vz = pos.getY(i) * scale;
+        if (vx < minX) minX = vx;
+        if (vy < minY) minY = vy;
+        if (vz < minZ) minZ = vz;
+        if (vx > maxX) maxX = vx;
+        if (vy > maxY) maxY = vy;
+        if (vz > maxZ) maxZ = vz;
+      }
+      if (Number.isFinite(minX)) {
+        const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 10);
+        vport3D = {
+          cx: (minX + maxX) / 2,
+          cy: (minY + maxY) / 2,
+          cz: (minZ + maxZ) / 2,
+          height: span * 1.4
+        };
+      }
+    }
+
     const out = this._createHeaderAndTables([
       ['0', 7, 'CONTINUOUS'],
       ['KHOI_3D', 254, 'CONTINUOUS']
-    ]);
+    ], vport3D);
 
     out.push('0', 'SECTION', '2', 'ENTITIES');
     const { add3DFace } = this._createEntityWriters(out);
-
-    const pos = geometry?.attributes?.position;
     if (pos) {
       const idx = geometry.index;
       const getVert = (index) => [

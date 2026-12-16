@@ -511,6 +511,42 @@ export async function executeAutoCAD3DScript(code, cadEngine, options = {}) {
           ucsOrigin = [wpt.x, wpt.y, wpt.z];
           i++;
         }
+      } else if (sub === '3' || parsePoint(tokens[i])) {
+        if (sub === '3') i++;
+        const p0 = parsePoint(tokens[i]);
+        if (p0) {
+          i++;
+          const w0 = ucsToWorldPt(p0);
+          const pX = parsePoint(tokens[i]);
+          if (pX) {
+            i++;
+            const wX = ucsToWorldPt(pX);
+            const vx = [wX.x - w0.x, wX.y - w0.y, wX.z - w0.z];
+            const lx = Math.hypot(vx[0], vx[1], vx[2]);
+            const pY = parsePoint(tokens[i]);
+            if (pY && lx > 1e-6) {
+              i++;
+              const wY = ucsToWorldPt(pY);
+              const vyRaw = [wY.x - w0.x, wY.y - w0.y, wY.z - w0.z];
+              const nx = [vx[0] / lx, vx[1] / lx, vx[2] / lx];
+              const dot = vyRaw[0] * nx[0] + vyRaw[1] * nx[1] + vyRaw[2] * nx[2];
+              const vy = [vyRaw[0] - dot * nx[0], vyRaw[1] - dot * nx[1], vyRaw[2] - dot * nx[2]];
+              const ly = Math.hypot(vy[0], vy[1], vy[2]);
+              if (ly > 1e-6) {
+                const ny = [vy[0] / ly, vy[1] / ly, vy[2] / ly];
+                const nz = [
+                  nx[1] * ny[2] - nx[2] * ny[1],
+                  nx[2] * ny[0] - nx[0] * ny[2],
+                  nx[0] * ny[1] - nx[1] * ny[0]
+                ];
+                ucsX = nx;
+                ucsY = ny;
+                ucsZ = nz;
+              }
+            }
+          }
+          ucsOrigin = [w0.x, w0.y, w0.z];
+        }
       } else if (sub === 'X' || sub === 'Y' || sub === 'Z') {
         i++;
         const deg = Number(tokens[i]);

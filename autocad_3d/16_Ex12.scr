@@ -8,7 +8,6 @@ ORTHOMODE 0
 DELOBJ 1
 _-UNITS 2 2 1 2 0 N
 _UCS _W
-
 _BOX -48,-16,0 48,16,28
 (setq base (entlast))
 _BOX -35,-23,0 35,23,20
@@ -33,7 +32,6 @@ _SUBTRACT !base  !cutObj
 _CYLINDER 38,0,8 5 20
 (setq cutObj (entlast))
 _SUBTRACT !base  !cutObj 
-
 _UCS _W
 _-VPOINT 1,-1,1
 _ZOOM _E

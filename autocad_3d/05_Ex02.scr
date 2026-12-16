@@ -1,0 +1,58 @@
+; ============================================================
+; Sheet 05 - Ex02 (100 x 60 x 59 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_UCS _W
+_UCS _O 0,-7.5,0
+_UCS _X 90
+_PLINE
+-50,0
+-50,25
+-33,59
+33,59
+50,25
+50,0
+_C
+_EXTRUDE _L  -15
+_UCS _W
+(setq base (entlast))
+_UCS _W
+_UCS _O 0,-30,0
+_UCS _X 90
+_PLINE
+-37,0
+-37,14
+-23,14
+-23,30
+23,30
+23,14
+37,14
+37,0
+_C
+_EXTRUDE _L  -60
+_UCS _W
+(setq addObj (entlast))
+_UNION !base !addObj 
+(setq base (entlast))
+_UCS _W
+_UCS _O 0,-30,0
+_UCS _X 90
+_CYLINDER 0,0,0 17 -60
+_UCS _W
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -9,-18,0 9,18,50
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

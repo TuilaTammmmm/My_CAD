@@ -1,0 +1,55 @@
+; ============================================================
+; Sheet 03 - Ex01 (90 x 48 x 60 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_UCS _W
+_UCS _O 0,-24,0
+_UCS _X 90
+_PLINE
+-45,0
+-45,22
+-30,60
+30,60
+45,22
+45,0
+_C
+_EXTRUDE _L  -48
+_UCS _W
+(setq base (entlast))
+_UCS _W
+_UCS _O 0,-24,0
+_UCS _X 90
+_CYLINDER 0,60,0 16 -48
+_UCS _W
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -45,-24,33 -23,-10,60
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -45,10,33 -23,24,60
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX 23,-24,33 45,-10,60
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX 23,10,33 45,24,60
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -26,-24,0 26,24,12
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -13,-17,12 13,17,60
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

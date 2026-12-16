@@ -1,0 +1,52 @@
+; ============================================================
+; Sheet 15 (82 x 46 x 40 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_UCS _W
+_UCS _O 0,-23,0
+_UCS _X 90
+_PLINE
+-41,0
+-41,15
+-26,40
+26,40
+41,15
+41,0
+_C
+_EXTRUDE _L  -46
+_UCS _W
+(setq base (entlast))
+_UCS _W
+_UCS _O 0,-23,0
+_UCS _X 90
+_CYLINDER 0,0,0 17 -46
+_UCS _W
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -41,-23,25 41,-13,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -41,13,25 41,23,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -21,-23,28 21,23,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -11,-7,0 11,7,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -41,-17,0 41,17,9
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

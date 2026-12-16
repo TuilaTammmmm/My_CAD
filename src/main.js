@@ -12,7 +12,7 @@ import { ProjectionEngine } from './projection-engine.js';
 import { CAD2DEditor } from './cad2d-editor.js';
 import { InspectionTool } from './measure-tool.js';
 import { executeCadScript, rotateBrushAroundY, CAD_SCRIPT_PRESETS } from './cad-script.js';
-import { isAutoCADScript, parseAutoCAD2DScript, executeAutoCAD3DScript } from './autocad-script-runner.js';
+import { isAutoCADScript, isAutoCAD3DScript, parseAutoCAD2DScript, executeAutoCAD3DScript } from './autocad-script-runner.js';
 import { initOCCT, replicadToBrush } from './occt-kernel.js';
 import { saveProjectState, loadProjectState } from './storage.js';
 import { captureViewportThumbnail, parseLibraryTagFromUrl } from './cloud-library.js';
@@ -1157,6 +1157,22 @@ if (bottomCodeResizer && bottomCodeInput) {
   bottomCodeResizer.addEventListener('pointercancel', stopResize);
 }
 
+function applyGeneratedModelResult({ brush, w, h, d }, { switch3D = false } = {}) {
+  W = w;
+  H = h;
+  D = d;
+  const dimW = document.getElementById('dim-w');
+  const dimH = document.getElementById('dim-h');
+  const dimD = document.getElementById('dim-d');
+  if (dimW) dimW.value = W;
+  if (dimH) dimH.value = H;
+  if (dimD) dimD.value = D;
+  if (switch3D && appMode === '2d') switchTo3D();
+  setModel(brush, true);
+  gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
+  centerCamera();
+}
+
 async function runBottomCodeDock() {
   if (!bottomCodeInput) return;
   const code = bottomCodeInput.value.trim();
@@ -1171,7 +1187,7 @@ async function runBottomCodeDock() {
 
   try {
     if (appMode === '2d') {
-      if (!isAutoCADScript(code) || /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE)\b/i.test(code)) {
+      if (!isAutoCADScript(code) || isAutoCAD3DScript(code)) {
         throw new Error('Đang ở chế độ 2D — chỉ nhận code 2D (_LINE, _CIRCLE, _ARC, _RECTANG...).');
       }
       const hasFullHeader = /\b(OSMODE|_-?UNITS)\b/i.test(code);
@@ -1191,38 +1207,18 @@ async function runBottomCodeDock() {
       cad2dEditor.render();
       bottomCodeInput.value = '';
     } else {
-      const isAcad = isAutoCADScript(code);
-      if (isAcad) {
-        const has3DCmd = /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE|UCS|VSCURRENT)\b/i.test(code) || /_-?VIEW\s+_SWISO/i.test(code);
-        if (!has3DCmd) {
-          throw new Error('Đang ở chế độ 3D — chỉ nhận code 3D (_BOX, _CYLINDER, _SUBTRACT, _UNION, _FILLETEDGE hoặc CAD Script).');
+      if (isAutoCADScript(code)) {
+        if (!isAutoCAD3DScript(code)) {
+          throw new Error('Đang ở chế độ 3D — chỉ nhận code 3D (_BOX, _CYLINDER, _PLINE + _EXTRUDE, _SUBTRACT, _UNION hoặc CAD Script).');
         }
-        const { brush, w, h, d } = await executeAutoCAD3DScript(code, cad, {
+        const res3d = await executeAutoCAD3DScript(code, cad, {
           existingBrush: currentBrush,
           frontRotDeg: bottom3dRotDeg
         });
-        W = w; H = h; D = d;
-        const dimW = document.getElementById('dim-w');
-        const dimH = document.getElementById('dim-h');
-        const dimD = document.getElementById('dim-d');
-        if (dimW) dimW.value = W;
-        if (dimH) dimH.value = H;
-        if (dimD) dimD.value = D;
-        setModel(brush, true);
-        gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
-        centerCamera();
+        applyGeneratedModelResult(res3d);
       } else {
-        const { brush, w, h, d } = await executeCadScript(code, cad, { w: W, h: H, d: D, frontRotDeg: bottom3dRotDeg });
-        W = w; H = h; D = d;
-        const dimW = document.getElementById('dim-w');
-        const dimH = document.getElementById('dim-h');
-        const dimD = document.getElementById('dim-d');
-        if (dimW) dimW.value = W;
-        if (dimH) dimH.value = H;
-        if (dimD) dimD.value = D;
-        setModel(brush, true);
-        gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
-        centerCamera();
+        const res3d = await executeCadScript(code, cad, { w: W, h: H, d: D, frontRotDeg: bottom3dRotDeg });
+        applyGeneratedModelResult(res3d);
       }
       bottomCodeInput.value = '';
     }
@@ -1260,23 +1256,9 @@ async function runCadScriptFromModal() {
   try {
     const code = scriptInput.value;
     if (isAutoCADScript(code)) {
-      const has3DCmd = /\b_?(BOX|CYLINDER|SUBTRACT|UNION|FILLETEDGE)\b/i.test(code);
-      if (has3DCmd) {
-        const { brush, w, h, d } = await executeAutoCAD3DScript(code, cad);
-        W = w;
-        H = h;
-        D = d;
-        const dimW = document.getElementById('dim-w');
-        const dimH = document.getElementById('dim-h');
-        const dimD = document.getElementById('dim-d');
-        if (dimW) dimW.value = W;
-        if (dimH) dimH.value = H;
-        if (dimD) dimD.value = D;
-
-        if (appMode === '2d') switchTo3D();
-        setModel(brush, true);
-        gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
-        centerCamera();
+      if (isAutoCAD3DScript(code)) {
+        const res3d = await executeAutoCAD3DScript(code, cad);
+        applyGeneratedModelResult(res3d, { switch3D: true });
       } else {
         const parsed = parseAutoCAD2DScript(code);
         if (appMode !== '2d') switchTo2D();
@@ -1290,21 +1272,8 @@ async function runCadScriptFromModal() {
     } else {
       const rotSel = document.getElementById('script-front-rot');
       const frontRotDeg = rotSel ? (Number(rotSel.value) || 0) : 0;
-      const { brush, w, h, d } = await executeCadScript(code, cad, { w: W, h: H, d: D, frontRotDeg });
-      W = w;
-      H = h;
-      D = d;
-      const dimW = document.getElementById('dim-w');
-      const dimH = document.getElementById('dim-h');
-      const dimD = document.getElementById('dim-d');
-      if (dimW) dimW.value = W;
-      if (dimH) dimH.value = H;
-      if (dimD) dimD.value = D;
-
-      if (appMode === '2d') switchTo3D();
-      setModel(brush, true);
-      gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
-      centerCamera();
+      const res3d = await executeCadScript(code, cad, { w: W, h: H, d: D, frontRotDeg });
+      applyGeneratedModelResult(res3d, { switch3D: true });
     }
     if (scriptModal) scriptModal.style.display = 'none';
     syncModalBackdrop();
@@ -1325,21 +1294,46 @@ document.getElementById('btn-run-script')?.addEventListener('click', runCadScrip
 document.getElementById('btn-rotate-model-90')?.addEventListener('click', async () => {
   if (!currentBrush) return;
   try {
-    const { brush, w, h, d } = await rotateBrushAroundY(currentBrush, cad, 90);
-    W = w;
-    H = h;
-    D = d;
-    const dimW = document.getElementById('dim-w');
-    const dimH = document.getElementById('dim-h');
-    const dimD = document.getElementById('dim-d');
-    if (dimW) dimW.value = W;
-    if (dimH) dimH.value = H;
-    if (dimD) dimD.value = D;
-    setModel(brush, true);
-    gridOverlay.update(W, H, D, currentBrush, picker.snapStep);
-    centerCamera();
+    const res3d = await rotateBrushAroundY(currentBrush, cad, 90);
+    applyGeneratedModelResult(res3d);
   } catch (err) {
     alert(`Không thể xoay khối: ${err.message || err}`);
+  }
+});
+
+const btnLoadCadFile = document.getElementById('btn-load-cad-file');
+const inputLoadCadFile = document.getElementById('input-load-cad-file');
+btnLoadCadFile?.addEventListener('click', () => inputLoadCadFile?.click());
+inputLoadCadFile?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (scriptError) scriptError.style.display = 'none';
+  try {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.stp') || lower.endsWith('.step')) {
+      const { replicad: rep } = await initOCCT();
+      const shape = await rep.importSTEP(file);
+      if (!shape) throw new Error('Không đọc được khối rắn B-Rep từ file STEP.');
+      const brush = replicadToBrush(shape, cad.material);
+      brush.geometry.computeBoundingBox();
+      const bb = brush.geometry.boundingBox;
+      const w = Math.max(1, Math.round((bb.max.x - bb.min.x) * 100) / 100);
+      const h = Math.max(1, Math.round((bb.max.y - bb.min.y) * 100) / 100);
+      const d = Math.max(1, Math.round((bb.max.z - bb.min.z) * 100) / 100);
+      applyGeneratedModelResult({ brush, w, h, d }, { switch3D: true });
+      if (scriptModal) scriptModal.style.display = 'none';
+      syncModalBackdrop();
+    } else {
+      const text = await file.text();
+      if (scriptInput) scriptInput.value = text;
+      await runCadScriptFromModal();
+    }
+  } catch (err) {
+    if (scriptError) {
+      scriptError.textContent = `Lỗi mở file (${file.name}): ${err.message || err}`;
+      scriptError.style.display = 'block';
+    }
   }
 });
 scriptInput?.addEventListener('keydown', (e) => {

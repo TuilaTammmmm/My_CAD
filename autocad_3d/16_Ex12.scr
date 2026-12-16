@@ -1,0 +1,40 @@
+; ============================================================
+; Sheet 16 - Ex12 (96 x 46 x 28 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_BOX -48,-16,0 48,16,28
+(setq base (entlast))
+_BOX -35,-23,0 35,23,20
+(setq addObj (entlast))
+_UNION !base !addObj 
+(setq base (entlast))
+_BOX -20,-23,20 20,23,28
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -48,-10,0 -28,10,8
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX 28,-10,0 48,10,8
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_CYLINDER 0,0,0 10 20
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_CYLINDER -38,0,8 5 20
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_CYLINDER 38,0,8 5 20
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

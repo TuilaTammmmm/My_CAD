@@ -1,0 +1,58 @@
+; ============================================================
+; Sheet 14 (80 x 40 x 40 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_UCS _W
+_UCS _O 0,-20,0
+_UCS _X 90
+_PLINE
+-40,0
+-40,10
+-22,40
+22,40
+40,10
+40,0
+_C
+_EXTRUDE _L  -40
+_UCS _W
+(setq base (entlast))
+_UCS _W
+_UCS _O 0,-20,0
+_UCS _X 90
+_CYLINDER 0,40,0 14 -40
+_UCS _W
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -18,-20,0 18,20,7
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -40,-20,16 40,-16,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -40,16,16 40,20,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -40,-9,31 40,9,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -40,-9,10 -27.4,9,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX 27.4,-9,10 40,9,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -10.7238,-9,0 10.7238,9,40
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

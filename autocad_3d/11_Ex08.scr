@@ -1,0 +1,52 @@
+; ============================================================
+; Sheet 11 - Ex08 (80 x 46 x 44 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_UCS _W
+_UCS _O 0,-23,0
+_UCS _X 90
+_PLINE
+-40,0
+-40,15
+-20,44
+20,44
+40,15
+40,0
+_C
+_EXTRUDE _L  -46
+_UCS _W
+(setq base (entlast))
+_BOX -20,-23,0 20,23,20
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -15,-15,34 15,15,44
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_UCS _W
+_PLINE
+9,0,20
+0,9,20
+-9,0,20
+0,-9,20
+_C
+_EXTRUDE _L  14
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -40,-13,10 -30,13,44
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX 30,-13,10 40,13,44
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

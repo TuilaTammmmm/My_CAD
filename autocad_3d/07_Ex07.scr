@@ -1,0 +1,55 @@
+; ============================================================
+; Sheet 07 - Ex07 (90 x 64 x 70 mm)
+; AutoCAD 3D Solid Script (.scr) - Generated from 2D DWG
+; Unit: mm | Origin (0,0,0) = Bottom-Center-Center
+; ============================================================
+OSMODE 0
+ORTHOMODE 0
+DELOBJ 1
+_-UNITS 2 2 1 2 0 N
+_UCS _W
+
+_UCS _W
+_UCS _O 0,-32,0
+_UCS _X 90
+_PLINE
+-45,0
+-45,33
+-30,70
+30,70
+45,33
+45,0
+_C
+_EXTRUDE _L  -64
+_UCS _W
+(setq base (entlast))
+_UCS _W
+_UCS _O 0,-32,0
+_UCS _X 90
+_CYLINDER 0,70,0 20 -64
+_UCS _W
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -45,-17,0 45,17,14
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -45,-8,45 45,8,70
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -45,-32,33 45,-24,70
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -45,24,33 45,32,70
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -14,-32,23 14,-16,70
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+_BOX -14,16,23 14,32,70
+(setq cutObj (entlast))
+_SUBTRACT !base  !cutObj 
+
+_UCS _W
+_-VPOINT 1,-1,1
+_ZOOM _E
+_VSCURRENT _C

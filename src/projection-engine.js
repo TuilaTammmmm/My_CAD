@@ -29,6 +29,7 @@ export class ProjectionEngine {
         top: { visible: [], hidden: [] },
         side: { visible: [], hidden: [] },
         right: { visible: [], hidden: [] },
+        iso: { visible: [], hidden: [], bbox: [] },
         bounds
       };
     }
@@ -38,8 +39,50 @@ export class ProjectionEngine {
     const top = this.projectOrthographic(brush, 'top', bounds, includeHidden);
     const right = this.projectOrthographic(brush, 'right', bounds, includeHidden);
     const side = right;
+    const iso = this.projectOrthographic(brush, 'iso', bounds, includeHidden);
 
-    return { front, top, side, right, bounds };
+    return { front, top, side, right, iso, bounds };
+  }
+
+  /**
+   * Chuyển điểm 3D (x, y, z) sang tọa độ 2D của góc nhìn Trục đo (Isometric)
+   * Khớp chính xác với setCameraIsometric() nhìn từ hướng (+1, +1, +1) về tâm khối
+   */
+  mapIso2D(x, y, z, w, d) {
+    return {
+      u: Number(((x - z + d) / Math.SQRT2).toFixed(3)),
+      v: Number(((w + d - x + 2 * y - z) / Math.sqrt(6)).toFixed(3))
+    };
+  }
+
+  /**
+   * Tạo 12 cạnh khung bao chữ nhật 3D (chỉ viền) chiếu sang 2D ở góc nhìn Trục đo
+   */
+  buildIsoBoundingBoxEdges(w, h, d) {
+    const c = (x, y, z) => this.mapIso2D(x, y, z, w, d);
+    const p000 = c(0, 0, 0);
+    const pW00 = c(w, 0, 0);
+    const p0H0 = c(0, h, 0);
+    const pWH0 = c(w, h, 0);
+    const p00D = c(0, 0, d);
+    const pW0D = c(w, 0, d);
+    const p0HD = c(0, h, d);
+    const pWHD = c(w, h, d);
+
+    return [
+      { p1: p000, p2: pW00 },
+      { p1: pW00, p2: pW0D },
+      { p1: pW0D, p2: p00D },
+      { p1: p00D, p2: p000 },
+      { p1: p0H0, p2: pWH0 },
+      { p1: pWH0, p2: pWHD },
+      { p1: pWHD, p2: p0HD },
+      { p1: p0HD, p2: p0H0 },
+      { p1: p000, p2: p0H0 },
+      { p1: pW00, p2: pWH0 },
+      { p1: pW0D, p2: pWHD },
+      { p1: p00D, p2: p0HD }
+    ];
   }
 
   /**
@@ -77,6 +120,12 @@ export class ProjectionEngine {
       viewDir = new THREE.Vector3(-1, 0, 0);
       rayOriginFn = (pt) => new THREE.Vector3(w + 50, pt.y, pt.z);
       map2DFn = (pt) => ({ u: Number((d - pt.z).toFixed(3)), v: Number(pt.y.toFixed(3)) });
+    } else if (viewType === 'iso') {
+      // 4. ISO VIEW (Trục đo): Camera nhìn từ (+1, +1, +1) về tâm khối
+      viewDir = new THREE.Vector3(-1, -1, -1).normalize();
+      const isoDist = Math.max(w, h, d) * 3 + 50;
+      rayOriginFn = (pt) => pt.clone().addScaledVector(viewDir, -isoDist);
+      map2DFn = (pt) => this.mapIso2D(pt.x, pt.y, pt.z, w, d);
     }
 
     // 1. Lọc cạnh có mặt kề hướng về camera (hoặc lấy tất cả cạnh sạch nếu cần nét khuất)
@@ -147,7 +196,8 @@ export class ProjectionEngine {
       visibleCircles: visExtracted.circles,
       visibleArcs: visExtracted.arcs,
       hiddenCircles: hidExtracted.circles,
-      hiddenArcs: hidExtracted.arcs
+      hiddenArcs: hidExtracted.arcs,
+      bbox: viewType === 'iso' ? this.buildIsoBoundingBoxEdges(w, h, d) : undefined
     };
   }
 
@@ -474,6 +524,15 @@ export class ProjectionEngine {
     } else if (viewType === 'top') {
       camera = new replicad.ProjectionCamera([0, h + 50, 0], [0, 1, 0], [1, 0, 0]);
       offsetV = d;
+    } else if (viewType === 'iso') {
+      const isoDist = Math.max(w, h, d) * 3 + 50;
+      camera = new replicad.ProjectionCamera(
+        [w / 2 + isoDist, h / 2 + isoDist, d / 2 + isoDist],
+        [1, 1, 1],
+        [1, 0, -1]
+      );
+      offsetU = (w + d) / (2 * Math.SQRT2);
+      offsetV = (w + 2 * h + d) / (2 * Math.sqrt(6));
     } else {
       camera = new replicad.ProjectionCamera([w + 50, 0, 0], [1, 0, 0], [0, 0, -1]);
       offsetU = d;
@@ -491,7 +550,8 @@ export class ProjectionEngine {
       visibleCircles: vis.circles,
       visibleArcs: vis.arcs,
       hiddenCircles: hid.circles,
-      hiddenArcs: hid.arcs
+      hiddenArcs: hid.arcs,
+      bbox: viewType === 'iso' ? this.buildIsoBoundingBoxEdges(w, h, d) : undefined
     };
   }
 }

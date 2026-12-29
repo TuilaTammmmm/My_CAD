@@ -579,11 +579,12 @@ export class CAD2DEditor {
     const w = this.currentViewW || this.bounds.w;
     const h = this.currentViewH || this.bounds.h;
 
-    if (this.currentViewType === 'all') {
+    if (this.currentViewType === 'all' || this.currentViewType === 'all4') {
       const targetPixelH = rect.height * 0.70;
       const targetPixelW = rect.width * 0.65;
-      this.scale = Math.max(22, Math.min(65, Math.round(Math.min(targetPixelH / Math.max(4, h), targetPixelW / Math.max(5, w)))));
-      this.offsetX = Math.round(rect.width * 0.32);
+      const minScale = this.currentViewType === 'all4' ? 10 : 22;
+      this.scale = Math.max(minScale, Math.min(65, Math.round(Math.min(targetPixelH / Math.max(4, h), targetPixelW / Math.max(5, w)))));
+      this.offsetX = Math.round(rect.width * (this.currentViewType === 'all4' ? 0.25 : 0.32));
       this.offsetY = Math.round(rect.height * 0.82);
     } else {
       const targetPixelH = rect.height * 0.55;
@@ -604,11 +605,22 @@ export class CAD2DEditor {
     const D = this.bounds.d;
     const GAP = Math.max(8, Math.round(Math.max(W, H, D) * 0.25));
     const labelOffset = Math.max(0.8, GAP * 0.18);
+    const isoW = Number(((W + D) / Math.SQRT2).toFixed(3));
+    const isoH = Number(((W + D + 2 * H) / Math.sqrt(6)).toFixed(3));
 
     this.elements = [];
 
     const pushViewGeometry = (viewData, viewKey, offU = 0, offV = 0) => {
       if (!viewData) return;
+      for (const boxLine of viewData.bbox || []) {
+        this.elements.push({
+          type: 'line',
+          style: 'bbox',
+          view: viewKey,
+          p1: { u: boxLine.p1.u + offU, v: boxLine.p1.v + offV },
+          p2: { u: boxLine.p2.u + offU, v: boxLine.p2.v + offV }
+        });
+      }
       for (const line of viewData.visible || []) {
         this.elements.push({
           type: 'line',
@@ -677,6 +689,51 @@ export class CAD2DEditor {
         p: { u: rightXOffset + D / 2, v: frontYOffset + H + labelOffset }
       });
 
+    } else if (viewType === 'all4') {
+      // HIỂN THỊ CẢ 4 HÌNH CHIẾU CÙNG LÚC (ISO TRỤC ĐO Ở GÓC DƯỚI BÊN TRÁI + TOP + FRONT + RIGHT)
+      const orthoXOffset = isoW + GAP;
+      const frontYOffset = Math.max(D, isoH) + GAP;
+      this.currentViewW = orthoXOffset + W + GAP + D;
+      this.currentViewH = frontYOffset + H;
+
+      // 1. ISO VIEW (Góc dưới bên trái: [0, isoW] x [0, isoH])
+      pushViewGeometry(proj.iso, 'iso', 0, 0);
+      this.elements.push({
+        type: 'label',
+        text: 'ISO VIEW (TRỤC ĐO)',
+        color: '#c084fc',
+        p: { u: isoW / 2, v: -labelOffset }
+      });
+
+      // 2. TOP VIEW (Đặt dưới Front View: [orthoXOffset, orthoXOffset + W] x [0, D])
+      pushViewGeometry(proj.top, 'top', orthoXOffset, 0);
+      this.elements.push({
+        type: 'label',
+        text: `TOP VIEW (${W}×${D})`,
+        color: '#10b981',
+        p: { u: orthoXOffset + W / 2, v: -labelOffset }
+      });
+
+      // 3. FRONT VIEW (Đặt trên Top View: [orthoXOffset, orthoXOffset + W] x [frontYOffset, frontYOffset + H])
+      pushViewGeometry(proj.front, 'front', orthoXOffset, frontYOffset);
+      this.elements.push({
+        type: 'label',
+        text: `FRONT VIEW (${W}×${H})`,
+        color: '#38bdf8',
+        p: { u: orthoXOffset + W / 2, v: frontYOffset + H + labelOffset }
+      });
+
+      // 4. RIGHT VIEW (Đặt bên phải Front View)
+      const rightXOffset = orthoXOffset + W + GAP;
+      const rightData = proj.right || proj.side;
+      pushViewGeometry(rightData, 'right', rightXOffset, frontYOffset);
+      this.elements.push({
+        type: 'label',
+        text: `RIGHT VIEW (${D}×${H})`,
+        color: '#f59e0b',
+        p: { u: rightXOffset + D / 2, v: frontYOffset + H + labelOffset }
+      });
+
     } else {
       // HIỂN THỊ TỪNG HÌNH CHIẾU RIÊNG LẺ
       let viewData = proj[viewType];
@@ -700,6 +757,11 @@ export class CAD2DEditor {
         viewH = H;
         viewLabel = `RIGHT VIEW (${D}×${H})`;
         labelColor = '#f59e0b';
+      } else if (viewType === 'iso') {
+        viewW = isoW;
+        viewH = isoH;
+        viewLabel = 'ISO VIEW (TRỤC ĐO)';
+        labelColor = '#c084fc';
       }
 
       this.currentViewW = viewW;
@@ -2867,6 +2929,10 @@ export class CAD2DEditor {
           ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)'; // Nét gióng dóng liên kết các hình chiếu
           ctx.lineWidth = 1.2;
           ctx.setLineDash([4, 4]);
+        } else if (elem.style === 'bbox') {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)'; // Khung chữ nhật bao quanh (chỉ viền)
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([]);
         } else if (elem.style === 'hidden') {
           ctx.strokeStyle = '#facc15'; // Nét đứt vàng
           ctx.lineWidth = 2.2;
@@ -3745,6 +3811,10 @@ export class CAD2DEditor {
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = 3.0;
           ctx.setLineDash([14, 8]);
+        } else if (elem.style === 'bbox') {
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
         } else {
           ctx.strokeStyle = '#000000';
           ctx.lineWidth = 4.8;
@@ -3778,6 +3848,10 @@ export class CAD2DEditor {
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = 3.0;
           ctx.setLineDash([14, 8]);
+        } else if (elem.style === 'bbox') {
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
         } else {
           ctx.strokeStyle = '#000000';
           ctx.lineWidth = 4.8;
@@ -3807,6 +3881,10 @@ export class CAD2DEditor {
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = 3.0;
           ctx.setLineDash([14, 8]);
+        } else if (elem.style === 'bbox') {
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([]);
         } else {
           ctx.strokeStyle = '#000000';
           ctx.lineWidth = 4.8;

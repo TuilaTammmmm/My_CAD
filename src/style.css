@@ -739,8 +739,10 @@ textarea {
 }
 
 .sync-dot-all { background: currentColor; }
+.sync-dot-all4 { background: #c084fc; }
 .sync-dot-front { background: #38bdf8; }
 .sync-dot-top { background: #22c55e; }
+.sync-dot-iso { background: #a855f7; }
 .sync-dot-side { background: #f59e0b; }
 
 .tool-btn-sync.active .sync-dot {

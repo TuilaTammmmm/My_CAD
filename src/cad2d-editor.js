@@ -584,7 +584,7 @@ export class CAD2DEditor {
       const targetPixelW = rect.width * 0.65;
       const minScale = this.currentViewType === 'all4' ? 10 : 22;
       this.scale = Math.max(minScale, Math.min(65, Math.round(Math.min(targetPixelH / Math.max(4, h), targetPixelW / Math.max(5, w)))));
-      this.offsetX = Math.round(rect.width * (this.currentViewType === 'all4' ? 0.25 : 0.32));
+      this.offsetX = Math.round(rect.width * 0.32);
       this.offsetY = Math.round(rect.height * 0.82);
     } else {
       const targetPixelH = rect.height * 0.55;
@@ -661,78 +661,35 @@ export class CAD2DEditor {
 
       // 1. TOP VIEW (Đặt ở dưới cùng bên trái: [0, W] x [0, D])
       pushViewGeometry(proj.top, 'top', 0, 0);
-      this.elements.push({
-        type: 'label',
-        text: `TOP VIEW (${W}×${D})`,
-        color: '#10b981',
-        p: { u: W / 2, v: -labelOffset }
-      });
 
       // 2. FRONT VIEW (Đặt ở trên Top View: [0, W] x [D + GAP, D + GAP + H])
       const frontYOffset = D + GAP;
       pushViewGeometry(proj.front, 'front', 0, frontYOffset);
-      this.elements.push({
-        type: 'label',
-        text: `FRONT VIEW (${W}×${H})`,
-        color: '#38bdf8',
-        p: { u: W / 2, v: frontYOffset + H + labelOffset }
-      });
 
       // 3. RIGHT VIEW (Đặt bên phải Front View: [W + GAP, W + GAP + D] x [D + GAP, D + GAP + H])
       const rightXOffset = W + GAP;
       const rightData = proj.right || proj.side;
       pushViewGeometry(rightData, 'right', rightXOffset, frontYOffset);
-      this.elements.push({
-        type: 'label',
-        text: `RIGHT VIEW (${D}×${H})`,
-        color: '#f59e0b',
-        p: { u: rightXOffset + D / 2, v: frontYOffset + H + labelOffset }
-      });
 
     } else if (viewType === 'all4') {
-      // HIỂN THỊ CẢ 4 HÌNH CHIẾU CÙNG LÚC (ISO TRỤC ĐO Ở GÓC DƯỚI BÊN TRÁI + TOP + FRONT + RIGHT)
-      const orthoXOffset = isoW + GAP;
+      // HIỂN THỊ CẢ 4 HÌNH CHIẾU CÙNG LÚC (TOP + FRONT + RIGHT + ISO TRỤC ĐO NẰM DƯỚI RIGHT)
+      const rightXOffset = W + GAP;
       const frontYOffset = Math.max(D, isoH) + GAP;
-      this.currentViewW = orthoXOffset + W + GAP + D;
+      this.currentViewW = rightXOffset + Math.max(D, isoW);
       this.currentViewH = frontYOffset + H;
 
-      // 1. ISO VIEW (Góc dưới bên trái: [0, isoW] x [0, isoH])
-      pushViewGeometry(proj.iso, 'iso', 0, 0);
-      this.elements.push({
-        type: 'label',
-        text: 'ISO VIEW (TRỤC ĐO)',
-        color: '#c084fc',
-        p: { u: isoW / 2, v: -labelOffset }
-      });
+      // 1. TOP VIEW (Dưới cùng bên trái: [0, W] x [0, D])
+      pushViewGeometry(proj.top, 'top', 0, 0);
 
-      // 2. TOP VIEW (Đặt dưới Front View: [orthoXOffset, orthoXOffset + W] x [0, D])
-      pushViewGeometry(proj.top, 'top', orthoXOffset, 0);
-      this.elements.push({
-        type: 'label',
-        text: `TOP VIEW (${W}×${D})`,
-        color: '#10b981',
-        p: { u: orthoXOffset + W / 2, v: -labelOffset }
-      });
+      // 2. ISO VIEW (Dưới Right View: [W + GAP, W + GAP + isoW] x [0, isoH])
+      pushViewGeometry(proj.iso, 'iso', rightXOffset, 0);
 
-      // 3. FRONT VIEW (Đặt trên Top View: [orthoXOffset, orthoXOffset + W] x [frontYOffset, frontYOffset + H])
-      pushViewGeometry(proj.front, 'front', orthoXOffset, frontYOffset);
-      this.elements.push({
-        type: 'label',
-        text: `FRONT VIEW (${W}×${H})`,
-        color: '#38bdf8',
-        p: { u: orthoXOffset + W / 2, v: frontYOffset + H + labelOffset }
-      });
+      // 3. FRONT VIEW (Trên Top View: [0, W] x [frontYOffset, frontYOffset + H])
+      pushViewGeometry(proj.front, 'front', 0, frontYOffset);
 
-      // 4. RIGHT VIEW (Đặt bên phải Front View)
-      const rightXOffset = orthoXOffset + W + GAP;
+      // 4. RIGHT VIEW (Bên phải Front View: [W + GAP, W + GAP + D] x [frontYOffset, frontYOffset + H])
       const rightData = proj.right || proj.side;
       pushViewGeometry(rightData, 'right', rightXOffset, frontYOffset);
-      this.elements.push({
-        type: 'label',
-        text: `RIGHT VIEW (${D}×${H})`,
-        color: '#f59e0b',
-        p: { u: rightXOffset + D / 2, v: frontYOffset + H + labelOffset }
-      });
 
     } else {
       // HIỂN THỊ TỪNG HÌNH CHIẾU RIÊNG LẺ
@@ -744,37 +701,22 @@ export class CAD2DEditor {
 
       let viewW = W;
       let viewH = H;
-      let viewLabel = `FRONT VIEW (${W}×${H})`;
-      let labelColor = '#38bdf8';
 
       if (viewType === 'top') {
         viewW = W;
         viewH = D;
-        viewLabel = `TOP VIEW (${W}×${D})`;
-        labelColor = '#10b981';
       } else if (viewType === 'side' || viewType === 'right') {
         viewW = D;
         viewH = H;
-        viewLabel = `RIGHT VIEW (${D}×${H})`;
-        labelColor = '#f59e0b';
       } else if (viewType === 'iso') {
         viewW = isoW;
         viewH = isoH;
-        viewLabel = 'ISO VIEW (TRỤC ĐO)';
-        labelColor = '#c084fc';
       }
 
       this.currentViewW = viewW;
       this.currentViewH = viewH;
 
       pushViewGeometry(viewData, viewType, 0, 0);
-
-      this.elements.push({
-        type: 'label',
-        text: viewLabel,
-        color: labelColor,
-        p: { u: viewW / 2, v: viewH + 0.45 }
-      });
     }
 
     document.querySelectorAll('.tool-btn-sync').forEach(btn => {

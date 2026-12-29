@@ -135,6 +135,41 @@ export class ProjectionEngine {
     const raycaster = new THREE.Raycaster();
     const visibleSegments = [];
     const hiddenSegments = [];
+    const maxDim = Math.max(w, h, d, 1);
+    const stepSize = Math.max(0.2, Math.min(1.0, maxDim * 0.015));
+    const occEps = Math.max(0.04, Math.min(0.15, maxDim * 0.0015));
+
+    const isPointOccluded = (pt3D) => {
+      const origin = rayOriginFn(pt3D);
+      const distToPt = origin.distanceTo(pt3D);
+      raycaster.set(origin, viewDir);
+      raycaster.near = 0.1;
+      raycaster.far = distToPt + 20;
+      const hits = raycaster.intersectObject(brush, false);
+      for (const hit of hits) {
+        if (hit.distance < distToPt - occEps) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const refineBoundary = (p1, p2, tLow, tHigh, lowVisible) => {
+      let a = tLow;
+      let b = tHigh;
+      const tmp = new THREE.Vector3();
+      for (let iter = 0; iter < 7; iter++) {
+        const m = 0.5 * (a + b);
+        tmp.lerpVectors(p1, p2, m);
+        const mVisible = !isPointOccluded(tmp);
+        if (mVisible === lowVisible) {
+          a = m;
+        } else {
+          b = m;
+        }
+      }
+      return 0.5 * (a + b);
+    };
 
     for (const edge of candidateEdges) {
       const p1_2d = map2DFn(edge.p1);
@@ -143,51 +178,61 @@ export class ProjectionEngine {
       if (len2D < 0.005) continue; // Cạnh chiếu thành điểm
 
       const len3D = edge.p1.distanceTo(edge.p2);
-      const numSub = Math.max(1, Math.min(6, Math.round(len3D / 0.5)));
+      const numSub = Math.max(4, Math.min(80, Math.ceil(len3D / stepSize)));
+      const visFlags = new Array(numSub);
+      const midPt = new THREE.Vector3();
 
       for (let s = 0; s < numSub; s++) {
-        const t1 = s / numSub;
-        const t2 = (s + 1) / numSub;
-        const subP1_3D = new THREE.Vector3().lerpVectors(edge.p1, edge.p2, t1);
-        const subP2_3D = new THREE.Vector3().lerpVectors(edge.p1, edge.p2, t2);
-        const mid3D = new THREE.Vector3().lerpVectors(subP1_3D, subP2_3D, 0.5);
+        const tMid = (s + 0.5) / numSub;
+        midPt.lerpVectors(edge.p1, edge.p2, tMid);
+        visFlags[s] = !isPointOccluded(midPt);
+      }
 
-        const subP1_2D = map2DFn(subP1_3D);
-        const subP2_2D = map2DFn(subP2_3D);
-
-        // Bắn tia kiểm tra che khuất bởi mặt khác phía trước
-        const origin = rayOriginFn(mid3D);
-        const distToMid = origin.distanceTo(mid3D);
-        raycaster.set(origin, viewDir);
-        raycaster.near = 0.1;
-        raycaster.far = distToMid + 20;
-
-        const hits = raycaster.intersectObject(brush, false);
-        let isOccluded = false;
-
-        for (const hit of hits) {
-          // Nếu có bất kỳ mặt nào chắn trước điểm kiểm tra ít nhất 0.08 đơn vị -> bị che khuất
-          if (hit.distance < distToMid - 0.08) {
-            isOccluded = true;
-            break;
-          }
-        }
-
-        if (!isOccluded) {
-          visibleSegments.push({ p1: subP1_2D, p2: subP2_2D });
+      let curStart = 0;
+      let curVisible = visFlags[0];
+      const pushInterval = (tA, tB, isVis) => {
+        if (tB - tA < 1e-4) return;
+        const a3 = new THREE.Vector3().lerpVectors(edge.p1, edge.p2, tA);
+        const b3 = new THREE.Vector3().lerpVectors(edge.p1, edge.p2, tB);
+        const a2 = map2DFn(a3);
+        const b2 = map2DFn(b3);
+        if (Math.hypot(b2.u - a2.u, b2.v - a2.v) < 0.005) return;
+        if (isVis) {
+          visibleSegments.push({ p1: a2, p2: b2 });
         } else if (includeHidden) {
-          hiddenSegments.push({ p1: subP1_2D, p2: subP2_2D });
+          hiddenSegments.push({ p1: a2, p2: b2 });
+        }
+      };
+
+      for (let s = 0; s < numSub - 1; s++) {
+        if (visFlags[s + 1] !== curVisible) {
+          const tSplit = refineBoundary(
+            edge.p1,
+            edge.p2,
+            (s + 0.5) / numSub,
+            (s + 1.5) / numSub,
+            curVisible
+          );
+          pushInterval(curStart, tSplit, curVisible);
+          curStart = tSplit;
+          curVisible = visFlags[s + 1];
         }
       }
+      pushInterval(curStart, 1, curVisible);
     }
 
     // 2. Gộp các đoạn thẳng cùng phương thành các cạnh hoàn chỉnh, rồi nhận diện đường tròn / cung tròn
+    // Lưu ý: Ở góc nhìn Trục đo (iso), đường tròn 3D chiếu thành elip nên không ép thành cung tròn
     const mergedVisible = this.mergeCollinear2DLines(visibleSegments);
     const mergedHidden = includeHidden ? this.mergeCollinear2DLines(hiddenSegments) : [];
 
-    const visExtracted = this._extractCirclesAndArcsFromLines(mergedVisible);
+    const visExtracted = viewType === 'iso'
+      ? { lines: mergedVisible, circles: [], arcs: [] }
+      : this._extractCirclesAndArcsFromLines(mergedVisible);
     const hidExtracted = includeHidden
-      ? this._extractCirclesAndArcsFromLines(mergedHidden)
+      ? (viewType === 'iso'
+        ? { lines: mergedHidden, circles: [], arcs: [] }
+        : this._extractCirclesAndArcsFromLines(mergedHidden))
       : { lines: [], circles: [], arcs: [] };
 
     return {
@@ -407,8 +452,9 @@ export class ProjectionEngine {
     return circleFrom3Points2D(p1, p2, p3);
   }
 
-  _extractProjectedEntities(edges, offsetU, offsetV) {
+  _extractProjectedEntities(edges, offsetU, offsetV, options = {}) {
     if (!edges || edges.length === 0) return { lines: [], circles: [], arcs: [] };
+    const skipArcFit = Boolean(options.skipArcFit);
     const lines = [];
     const circles = [];
     const arcs = [];
@@ -480,7 +526,10 @@ export class ProjectionEngine {
 
     if (fallbackEdges.length > 0) {
       const compound = replicad.compoundShapes(fallbackEdges);
-      const edgeMesh = compound.meshEdges({ tolerance: 0.05, angularTolerance: 0.06 });
+      const edgeMesh = compound.meshEdges({
+        tolerance: 0.05,
+        angularTolerance: skipArcFit ? 0.03 : 0.06
+      });
       const linesArr = edgeMesh.lines;
       for (let i = 0; i < linesArr.length; i += 6) {
         const u1 = Number((linesArr[i] + offsetU).toFixed(3));
@@ -494,7 +543,7 @@ export class ProjectionEngine {
     }
 
     const merged = this.mergeCollinear2DLines(lines);
-    if (fallbackEdges.length > 0) {
+    if (fallbackEdges.length > 0 && !skipArcFit) {
       const fitted = this._extractCirclesAndArcsFromLines(merged);
       return {
         lines: fitted.lines,
@@ -539,9 +588,10 @@ export class ProjectionEngine {
     }
 
     const { visible, hidden } = replicad.makeProjectedEdges(shape, camera, includeHidden);
-    const vis = this._extractProjectedEntities(visible, offsetU, offsetV);
+    const extractOpts = { skipArcFit: viewType === 'iso' };
+    const vis = this._extractProjectedEntities(visible, offsetU, offsetV, extractOpts);
     const hid = includeHidden
-      ? this._extractProjectedEntities(hidden, offsetU, offsetV)
+      ? this._extractProjectedEntities(hidden, offsetU, offsetV, extractOpts)
       : { lines: [], circles: [], arcs: [] };
 
     return {
